@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OperationsRepository } from "./repository";
 import { OperationsService } from "./service";
 import type { OperationsExecutionTrendRow, OperationsRepositoryAuditRow, OperationsRepositoryNotificationRow } from "./types";
@@ -44,6 +44,8 @@ function memoryRepository(): OperationsRepository & { audits: OperationsReposito
 }
 
 describe("Phase 4B operations service", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("appends safe real events, orders audit rows, and never exposes sensitive metadata", async () => {
     const repository = memoryRepository();
     const service = new OperationsService(repository);
@@ -114,6 +116,8 @@ describe("Phase 4B operations service", () => {
   });
 
   it("returns stable cursor pages, exports safe tenant-only rows, and derives fourteen-day execution trends", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-30T12:00:00.000Z"));
     const repository = memoryRepository();
     repository.trendRows.push({ status: "succeeded", createdAt: base, startedAt: new Date(base.getTime() - 200), completedAt: base }, { status: "failed", createdAt: new Date(base.getTime() + 1000), startedAt: new Date(base.getTime() - 100), completedAt: new Date(base.getTime() + 1000) });
     const service = new OperationsService(repository);
