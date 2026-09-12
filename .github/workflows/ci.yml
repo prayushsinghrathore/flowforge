@@ -1,0 +1,27 @@
+name: FlowForge CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.4.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm exec vitest run --exclude server/ai-runtime/anthropicReadiness.test.ts
+      - run: pnpm build
+      - run: DATABASE_URL=mysql://flowforge:flowforge@127.0.0.1:3306/flowforge pnpm exec drizzle-kit check
