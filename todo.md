@@ -1,0 +1,184 @@
+# FlowForge Phase 0 TODO
+
+- [x] Establish a strict TypeScript monorepo-oriented foundation and reproducible project scripts.
+- [x] Define canonical shared contracts for workflows, nodes, edges, node configuration, and future execution concepts independent of editor state.
+- [x] Create a minimal versioned backend boundary with a health endpoint and no workflow CRUD or execution behavior.
+- [x] Configure the database and Drizzle foundation without Phase 1 workflow persistence tables or migrations.
+- [x] Build the FlowForge internal-tool shell expressing the Living Digital Workshop design direction.
+- [x] Document architecture, module boundaries, security and secret boundaries, AI validation boundaries, design direction, phase map, environment guidance, and development conventions.
+- [x] Add Phase 0 test coverage for contracts and backend health behavior.
+- [x] Verify dependency installation, typecheck, frontend and backend build, tests, server startup, and health endpoint with actual results.
+- [x] Complete the Phase 0 report and determine Phase 1 readiness.
+- [x] Remove scaffold placeholder and example router code from the backend and database foundation files.
+- [x] Add a concrete environment-configuration guidance artifact that actually exists in the repo (for example, a documented env section in README/docs that does not rely on editing `.env.example`).
+- [x] Re-verify typecheck, tests, and health behavior after the Phase 0 cleanup.
+- [x] Confirm the Phase 1 database approach and document the persistence boundary.
+- [x] Add the canonical workflow persistence schema, migration, and repository layer.
+- [x] Add structural workflow-definition validation independent of frontend editor state.
+- [x] Implement tested versioned workflow CRUD API behavior without execution features.
+- [x] Integrate persisted workflow records into the Living Digital Workshop internal-tool shell.
+- [x] Verify Phase 1 migrations, API behavior, typecheck, builds, tests, runtime, and health endpoint.
+- [x] Complete the Phase 1 report and determine Phase 2 readiness.
+- [x] Add endpoint-level tests for valid and invalid create, read, update, delete, and not-found workflow outcomes.
+- [x] Verify deterministic workflow normalization and rejection of transient editor fields or inline secret values.
+- [x] Confirm the generated workflow migration is reviewed and applied without any future-phase tables.
+- [x] Add editor-to-canonical workflow adapters and a registry-driven structural node definition system.
+- [x] Add the React Flow canvas with pan, zoom, selection, drag, connection, deletion, fit-view, and empty-state behaviors.
+- [x] Add the tactile node palette and contextual inspector for supported structural node types.
+- [x] Add workflow creation, existing-workflow loading, explicit save, unsaved-state, load error, and save error flows using the Phase 1 API.
+- [x] Add Phase 2 adapter, configuration, and save/load round-trip test coverage.
+- [x] Verify a real database save/load round trip preserves node IDs, types, positions, configuration, and edges.
+- [x] Verify the visual builder across desktop and tablet viewports without adding execution, AI, or integration behavior.
+- [x] Complete the Phase 2 report and next-phase readiness decision.
+- [x] Inspect and document the verified Phase 3 baseline, including repository, database, API, tests, runtime, and existing builder evidence.
+- [x] Add shared editor-independent execution, execution-step, validation-result, and execution-plan contracts.
+- [x] Add deterministic execution and execution-step persistence tables, migration, repository, and real database verification.
+- [x] Implement reusable structural validation, DAG cycle detection, deterministic planning, and supported-node configuration checks.
+- [x] Implement safe internal dry-run execution without external network, code, AI, or integration execution.
+- [x] Add tested versioned validation, plan, dry-run, execution-detail, step-detail, and per-workflow history APIs.
+- [x] Add builder dry-run controls, plan preview, node-level states, execution history, and safe debugging feedback.
+- [x] Verify Phase 3 migrations, real dry-run round trips, prior tests, new tests, builds, runtime, health, and responsive UI behavior.
+- [x] Complete the Phase 3 report and next-phase readiness decision.
+- [x] Add a repository artifact documenting the authoritative pre-Phase-3 baseline and exact baseline verification results.
+- [x] Verify all Phase 3 execution APIs against the built production server and record exact results in the Phase 3 report.
+- [x] Inspect and document the identity and multi-tenant migration baseline before changing persisted workflow ownership.
+- [x] Add secure persistent user, session, workspace, and workspace-membership models with safe migration handling for existing workflows.
+- [x] Implement password hashing, normalized registration and login, session creation and invalidation, logout, and safe current-user API responses.
+- [x] Implement reusable backend authentication context and workspace membership authorization middleware.
+- [x] Scope workflow and execution operations to authorized workspaces and prevent cross-tenant direct-object access.
+- [x] Add authenticated workspace list, creation, active-workspace switching, and safe workspace administration APIs.
+- [x] Integrate real sign-in, registration, logout, authenticated startup, workspace selection, and data-aware switching into the FlowForge UI.
+- [x] Add cross-tenant tests covering GET, update, and delete denial plus authentication/session and workspace ownership behavior.
+- [x] Verify migrations, typecheck, tests, builds, development and production runtime, security flows, and responsive authenticated UI.
+- [x] Complete the identity and tenancy milestone report and next-phase readiness decision.
+- [x] Replace the stale Phase 1 HTML document title with the current FlowForge product title.
+- [x] Repair the mobile authentication workshop layout revealed during responsive visual verification.
+- [x] Record concrete desktop and narrow-viewport evidence that the authentication intro and form stack cleanly without overlap.
+- [x] Preserve an inspectable responsive-auth verification record for the desktop and narrow identity workshop layouts.
+- [x] Update the authenticated workshop phase map to reflect completed execution work and the current identity-and-tenancy milestone.
+- [x] Verify authenticated workspace controls through automated rendering and ensure their narrow-viewport layout wraps without overflow.
+- [x] Add a reproducible source-level responsive contract for authenticated workspace controls at the narrow breakpoint.
+- [x] Add a premium ambient workflow-canvas treatment with subtle grid motion, lighting, edge flow, and execution-state cues without changing graph behavior.
+- [x] Modernize workflow node cards with restrained glass depth, gradient accents, hover lift, selection clarity, and execution feedback.
+- [x] Upgrade the authenticated dashboard, sidebar, top navigation, registry rows, and empty/loading states using real workspace and workflow data only.
+- [x] Add consistent accessible micro-interactions for buttons, modals, controls, loading, and navigation while preserving the existing Living Digital Workshop theme.
+- [x] Add UI-focused regression coverage and verify desktop and tablet presentation without modifying business logic or APIs.
+- [x] Add reproducible authenticated dashboard and workflow-canvas presentation contracts at desktop and tablet breakpoints, with recorded observations.
+- [x] Phase 4A: Define durable workspace invitations, acceptance, expiry, revocation, and delivery boundaries.
+- [x] Phase 4A: Add member listing, role management, and safe member removal with explicit workspace-owner protections.
+- [x] Phase 4A: Establish the minimum workspace RBAC policy and enforce it consistently across member and workspace administration APIs.
+- [x] Phase 4A: Add workspace settings with safe owner-governed updates and real authenticated management UI.
+- [x] Phase 4A: Add migration, security, authorization, and cross-tenant regression coverage for collaboration operations.
+- [x] Phase 4B: Define append-only audit-log and user-facing activity-feed data boundaries from real product events.
+- [x] Phase 4B: Add notifications only with an explicit real event source, delivery policy, and user preference model.
+- [x] Phase 4B: Add authorization-scoped search across real workspaces and workflow records.
+- [x] Phase 4B: Add onboarding based on actual account and workspace readiness, without fake completion data.
+- [x] Phase 4B: Enhance dashboards using real operational metrics and accessible visualizations.
+- [x] Phase 4: Verify all collaboration and enterprise-operation capabilities, document deferred scope, and checkpoint the resulting milestone.
+- [x] Phase 4A implementation: inspect the production identity/workspace baseline and record migration-safe counts before role expansion.
+- [x] Phase 4A implementation: migrate existing MEMBER memberships to EDITOR and add invitation persistence with hashed one-time tokens, expiry, and role assignment.
+- [x] Phase 4A implementation: centralize workspace permission checks and apply them to workflow, execution, workspace, member, and invitation endpoints.
+- [x] Phase 4A implementation: add transactional invitation creation, acceptance, cancellation, and resend-safe behavior without external email delivery.
+- [x] Phase 4A implementation: add protected member listing, role changes, removal, ownership transfer, and owner-governed workspace settings.
+- [x] Phase 4A implementation: add real collaboration management UI and authorized-data-aware empty, loading, error, and denied states.
+- [x] Phase 4A implementation: add comprehensive RBAC, invitation lifecycle, ownership-guard, IDOR, migration, and UI regression tests.
+- [x] Phase 4A implementation: verify migrations, typecheck, full tests, build, authenticated runtime flows, cleanup, report, and checkpoint.
+- [x] Phase 4A security coverage: add collaboration-route IDOR tests for foreign workspace settings, members, invitations, and ownership transfer.
+- [x] Phase 4A security coverage: add ownership-guard tests for self-removal, owner-target removal or demotion, and safe ownership transfer.
+- [x] Phase 4A security coverage: add execution RBAC tests proving viewer read-only access and editor/admin/owner execution permissions.
+- [x] Phase 4A security coverage: prove foreign-workspace denial for invitation listing, revoke, and resend endpoints.
+- [x] Phase 4A security coverage: prove ownership transfer updates owner state and roles safely while preserving exactly one owner.
+- [x] Phase 4A invitation lifecycle: implement repository and service methods for opaque-token hashing, expiry, duplicate prevention, acceptance, cancellation, and resend-safe replacement.
+- [x] Phase 4A invitation lifecycle: add workspace-authorized invitation create, list, revoke, resend, and authenticated acceptance HTTP flows.
+- [x] Phase 4A invitation lifecycle: test legacy MEMBER migration, no raw token persistence, expiry rejection, single-use acceptance, duplicate prevention, and assigned-role membership creation.
+- [x] Phase 4A hardening: make invitation creation, revocation, and resend-safe replacement atomic across active-invitation state changes.
+- [x] Phase 4A hardening: render explicit denied and loading states for editor and viewer users on the collaboration administration surface.
+- [x] Phase 4A UI: add an authenticated invitation-token acceptance control that refreshes real workspace membership after successful joining.
+- [x] Phase 4B implementation: inspect the Phase 4A event-producing boundaries and record a migration-safe operations baseline.
+- [x] Phase 4B implementation: add append-only workspace audit events, in-product notifications, onboarding state, and indexed search-support persistence.
+- [x] Phase 4B implementation: emit safe server-side audit and notification events only from real workspace, invitation, workflow, and execution operations.
+- [x] Phase 4B implementation: add tenant-scoped audit/activity, notification read state, global search, onboarding readiness, and dashboard metrics APIs.
+- [x] Phase 4B implementation: integrate authenticated operations, search, onboarding, notifications, and real-data dashboard interfaces.
+- [x] Phase 4B implementation: add complete security, tenant isolation, pagination, state-transition, UI, runtime, and quality-gate verification with a final report and checkpoint.
+- [x] Phase 4B hardening: add a persisted, workspace-scoped in-product notification preference model with authorized API, UI controls, event-delivery enforcement, migration, and tests.
+- [x] Phase 4B enhancement: add preference-aware real-time in-product notification streaming with authenticated workspace and user isolation.
+- [x] Phase 4B enhancement: add cursor-based audit and activity history pagination with validated filters and tenant-safe continuation tokens.
+- [x] Phase 4B enhancement: add tenant-authorized audit and activity history export with safe CSV formatting and no secret-bearing metadata.
+- [x] Phase 4B enhancement: add real execution-trend aggregates and accessible dashboard charts derived from persisted execution outcomes.
+- [x] Phase 4B enhancement: verify stream isolation, preference enforcement, cursor/export correctness, chart aggregation, UI behavior, runtime, and checkpoint evidence.
+- [x] Phase 5A: define provider-neutral AI runtime contracts, execution contexts, metadata, and deterministic mock-provider interfaces without configuring any external LLM.
+- [x] Phase 5A: implement immutable runtime variables, nested expression resolution, missing-value and circular-reference validation, and prompt rendering with safe interpolation and preview support.
+- [x] Phase 5A: add Prompt, Variable, and LLM workflow node schemas, validation, canonical adapters, DAG planning, deterministic dry-run execution, serialization, history, and debugging output.
+- [x] Phase 5A: extend the existing Living Digital Workshop canvas and inspector with accessible Prompt, Variable, and LLM node authoring, preview, and validation feedback.
+- [x] Phase 5A: add runtime, provider, variable, prompt, planner, dry-run, debug, security, tenant-isolation, client, migration, build, and documentation verification before checkpointing.
+- [x] Phase 5A.2: define provider-neutral runtime event contracts and deterministic Mock Provider streaming events for dry runs.
+- [x] Phase 5A.2: add optional LLM structured JSON Schema configuration and safe object, array, enum, required, number, and string constraint validation.
+- [x] Phase 5A.2: integrate live streamed chunks, final-only execution history persistence, duration, token estimates, and validation outcomes into the protected dry-run runtime.
+- [x] Phase 5A.2: enhance the execution workbench with prompt, variables, streaming timeline, chunks, provider metadata, token estimates, JSON validation, and duration views.
+- [x] Phase 5A.2: add LLM canvas controls and indicators for streaming, structured output, and validation status.
+- [x] Phase 5A.2: verify streaming, schema validation, runtime events, workbench, execution, dry-run, regressions, build, health, documentation, and checkpoint evidence.
+- [x] Stage 5 next sub-stage: review the approved specification, implement its provider-neutral requirements, add affected workshop interfaces and tests, verify all boundaries, document the evidence, and save a checkpoint.
+- [x] Phase 5B: define provider-neutral runtime contracts and deterministic validation for Decision, Transform, HTTP mock, Delay, Retry, Loop, Merge, and Switch nodes.
+- [x] Phase 5B: implement reusable deterministic expression, transform, HTTP simulation, duration, retry-schedule, loop, branch, and merge runtime primitives without external requests or credentials.
+- [x] Phase 5B: extend workflow validation and DAG planning for node configuration, expressions, branch/default outputs, loop limits, retry policies, merge inputs, dead branches, unreachable nodes, and cycles.
+- [x] Phase 5B: integrate intelligence nodes into protected dry-run execution, final history, debug metadata, audit events, and execution-failure notifications without changing existing API contracts.
+- [x] Phase 5B: add searchable premium canvas definitions, typed inspector controls, previews, and execution/debug status views for all intelligence node types.
+- [x] Phase 5B: add comprehensive runtime, validator, planner, branch, loop, retry, merge, HTTP, transform, execution, tenant/RBAC, client, build, migration, health, documentation, and authenticated runtime verification before checkpointing.
+- [x] Phase 5B hardening: validate Decision and Switch branch-edge metadata against declared named branches, cases, and default outputs; detect unmapped/dead branches with tests.
+- [x] Phase 5B hardening: explicitly cover intelligence execution audit/event and failure-notification behavior with safe metadata and tests.
+- [x] Phase 5B hardening: add tenant/RBAC and client/workbench verification specific to protected intelligence-node execution paths.
+- [x] Phase 5B hardening: confirm the final evidence report, checklist state, and saved checkpoint after all completion gaps are resolved.
+- [x] Phase 5B enhancement: add workspace-scoped approved credential references for mock HTTP configurations without persisting or exposing credential values.
+- [x] Phase 5B enhancement: add server-authorized credential-reference validation, HTTP mock metadata, tenant/RBAC tests, migration, and safe audit coverage.
+- [x] Phase 5B enhancement: render explicit, accessible Decision and Switch branch labels on canvas edges with matching branch validation feedback.
+- [x] Phase 5B enhancement: add reusable built-in transform and retry-policy templates with safe application controls and inspector previews.
+- [x] Phase 5B enhancement: save the final checkpoint after verified credential isolation, edge labels, templates, runtime behavior, migration, UI, full regression suite, build, health, and documentation evidence.
+- [x] Phase 5C.1: audit the current AI runtime and define provider-neutral contracts for backend-only secret resolution, model capabilities, normalized provider errors, and token/cost accounting.
+- [x] Phase 5C.1: add tenant-scoped provider configuration persistence, owner-only settings APIs, provider/model registries, and strict no-secret API, workflow, log, execution-history, or audit boundaries.
+- [x] Phase 5C.1: integrate provider-aware LLM validation, workspace defaults, capability discovery, protected canvas/workbench settings, and provider configuration tests while retaining deterministic mock dry runs.
+- [ ] Phase 5C.2: implement one additive real provider adapter with backend-only streaming, normalized errors, token accounting, timeout/cancellation seams, and configured fallback readiness after an approved secret is supplied.
+- [x] Phase 5C.3: design additive adapter seams for Anthropic, Gemini, Bedrock, Azure OpenAI, and a local provider without enabling them until separately approved and configured.
+- [ ] Phase 5C.4: implement workspace-scoped provider observability, health, rate-limit/usage-quota enforcement, cost reporting, fallback chains, comprehensive verification, documentation, and checkpoint evidence.
+- [x] Phase 5C.1: finalize a mock-compatible model registry and provider registry with capability discovery, cost-estimation metadata, normalized errors, and no browser-visible secret path.
+- [x] Phase 5C.1: explicitly defer real-provider activation and end-to-end transport verification until task-owner-managed server credential access becomes available.
+- [x] Phase 5C.1: save a checkpoint after final typecheck, 32-file/107-test regression suite, production build, schema alignment, health, cleanup, and documentation verification.
+- [x] Phase 5C.3: add disabled-by-default registry descriptors and capability metadata for Anthropic, Gemini, Bedrock, Azure OpenAI, and Ollama without adding credentials or network transports.
+- [x] Phase 5C.4: enforce workspace daily token and monthly estimated-cost quotas before provider execution, with safe typed errors and mock-compatible coverage.
+- [x] Phase 5C.4: add tenant-scoped provider health snapshots, fallback-policy readiness validation, rate-limit observability, and safe operations metadata without provider probes.
+- [x] Phase 5C.4: extend owner provider governance UI and usage reporting with activation state, quota posture, health, and fallback-readiness feedback.
+- [x] Phase 5C: verify multi-provider registry and governance controls, tenant/RBAC, mock execution, migration alignment, quality gates, documentation, and cleanup.
+- [x] Phase 5C: save the governance checkpoint after the verified 32-file/111-test suite, typecheck, build, migration alignment, health, and documentation evidence.
+- [x] Phase 5C.2 activation support: locate and document the supported project-owner path for securely setting `OPENAI_API_KEY` without accepting it through chat or workspace records.
+- [x] Phase 5C.2 activation support: locate the built-in OpenAI connector and preserve real-provider activation as deferred after its task activation state could not be confirmed.
+- [x] Workflow Intelligence enhancement: audit Decision, Switch, Transform, HTTP mock, Delay, Retry, Loop, and Merge behavior for additive deterministic orchestration improvements.
+- [x] Workflow Intelligence enhancement: implement selected runtime, validation, execution-debug, and safe audit improvements without external requests, workers, schedules, or retries.
+- [x] Workflow Intelligence enhancement: extend canvas authoring, branch visibility, templates, and accessible debugging feedback without redesigning the Living Digital Workshop.
+- [x] Workflow Intelligence enhancement: verify runtime, validator, execution, tenant/RBAC, operations safety, client, build, migration, health, documentation, and checkpoint evidence.
+- [x] Workflow Intelligence refinement: add and verify safe compact Transform, HTTP mock, Retry, and Merge output summaries in the persisted runtime workbench.
+- [ ] Real-time orchestration: define the durable execution, worker, integration, cancellation, retry, delay, and event-delivery architecture with explicit tenant, secret, and deployment boundaries.
+- [ ] Real-time orchestration: establish secure approved integration configuration and durable execution infrastructure before enabling external side effects.
+- [ ] Real-time orchestration: implement controlled live execution, streamed progress, real waits or retries, cancellation, and failure recovery with tenant-safe observability.
+- [ ] Real-time orchestration: verify production deployment requirements, authorization, idempotency, failure handling, operational controls, documentation, and checkpoint evidence.
+- [x] Technical audit: inventory the current FlowForge implementation and produce a repository-grounded architecture, security, AI/runtime, capability, limitation, and roadmap report.
+- [x] Phase 6: audit existing execution, persistence, API, UI, authorization, and streaming seams against the Production Execution Runtime specification.
+- [x] Phase 6: design the durable execution state machine, queue adapter, worker lease/recovery contract, idempotency, cancellation, retry, event, and observability boundaries.
+- [x] Phase 6: implement persisted lifecycle state, queue jobs, execution events, worker ownership, recovery, cancellation, retry, idempotent start, and protected execution-management APIs.
+- [x] Phase 6: implement execution monitoring UI and server-sent event replay while preserving workspace RBAC and safe debug data.
+- [x] Phase 6: add migration, lifecycle, queue, worker, recovery, cancellation, retry, API, tenant/RBAC, streaming, UI, build, health, and documentation evidence before checkpointing.
+- [x] Controlled OpenAI integration: confirm task-owner connector activation and document the credential, outbound-policy, redaction, idempotency, timeout, retry, and event boundaries.
+- [x] Controlled OpenAI integration: implement narrow live transport with project/task-owner secret resolution, normalized missing/unauthorized/expired/rate-limited failures, and no secret persistence.
+- [x] Controlled OpenAI integration: connect safe live-provider calls to the durable worker, provider governance, structured events, monitoring, tests, documentation, and checkpoint evidence.
+- [x] Controlled OpenAI integration: run exactly one final canonical `gpt-5.6-luna` text-only Responses verification; it returned HTTP 429 and is classified as provider rate-limit or account quota availability blocked, not an adapter failure.
+- [x] Controlled OpenAI integration: run exactly one final canonical `gpt-5.6-luna` text-only Responses verification; the response was HTTP 429 and is classified as provider rate-limit or account quota availability blocked, with no further live retry performed.
+- [ ] Controlled Anthropic fallback: add deterministic mocked OpenAI-to-Anthropic replay, idempotency, redaction, tenant/RBAC, rate-limit, quota, and health-governance regression coverage without issuing another live request.
+- [ ] Controlled Anthropic fallback: document the blocked HTTP 400 live verification and the required credential-mode, header, model-access, model-ID, and account-limit checks before any future controlled live attempt.
+- [ ] Controlled Anthropic fallback: retain the actual live replay item as blocked until a future single approved Anthropic request returns a successful model-generated response.
+- [ ] Controlled Anthropic fallback: prepare an approval-gated single OpenAI-source/Anthropic-fallback live verification plan with credential-mode, header, model-access, and account-limit preflight confirmations; do not execute it until explicitly approved.
+- [ ] Controlled Anthropic fallback: record the provider-confirmed `claude-haiku-4-5-20251001` candidate and obtain redacted credential-mode, header, entitlement, account-limit, and historic-HTTP-400 classification confirmations before requesting live approval.
+- [ ] Controlled Anthropic fallback: retain the preflight checkpoint with all six provider/task-owner confirmation gates unresolved; do not present or execute a live replay run until every gate is confirmed with redacted evidence.
+- [x] Controlled Anthropic fallback non-live alignment: update the registry, configured fallback selection, and safe fallback-event model metadata to the confirmed pinned model ID `claude-haiku-4-5-20251001`, without making any Anthropic API request.
+- [x] Controlled Anthropic fallback non-live alignment: deterministically block fallback when the selected fallback provider has a recent `unavailable` health snapshot and add focused mocked regression coverage for the pinned-model and health gate.
+- [ ] Controlled Anthropic fallback preflight: retain live replay as blocked after task owner reconfirmed that generation entitlement, account spend headroom, workspace spend headroom, and Messages rate-limit headroom are not confirmed and the historic HTTP 400 remains unresolved.
+- [x] OpenAI-only production posture: retain Anthropic adapter and fully mocked fallback coverage while disabling Anthropic fallback selection in the executable provider configuration.
+- [x] OpenAI-only production verification: document the next controlled execution verification step through approved OpenAI paths only, with no Anthropic preflight, approval request, or provider traffic.
+- [ ] OpenAI-only production verification preflight: retain the no-request block after task owner confirmed the connector is enabled but model-generation authorization, project/account quota headroom, and rate-limit headroom are not confirmed.
