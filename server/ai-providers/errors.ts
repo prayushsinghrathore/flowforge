@@ -1,0 +1,5 @@
+export class AiProviderSettingsValidationError extends Error { constructor(public readonly issues: readonly string[]) { super("Provider settings are invalid"); this.name = "AiProviderSettingsValidationError"; } }
+export class AiProviderSettingsStorageUnavailableError extends Error { constructor() { super("Provider settings storage is unavailable"); this.name = "AiProviderSettingsStorageUnavailableError"; } }
+export class AiProviderUsageStorageUnavailableError extends Error { constructor() { super("AI provider usage storage is unavailable"); this.name = "AiProviderUsageStorageUnavailableError"; } }
+export class AiProviderQuotaExceededError extends Error { constructor(public readonly code: "AI_PROVIDER_DAILY_TOKEN_QUOTA_EXCEEDED" | "AI_PROVIDER_MONTHLY_COST_QUOTA_EXCEEDED", message: string) { super(message); this.name = "AiProviderQuotaExceededError"; } }
+export class AiProviderRateLimitExceededError extends Error { constructor() { super("Workspace provider request rate limit would be exceeded"); this.name = "AiProviderRateLimitExceededError"; this.code = "AI_PROVIDER_WORKSPACE_RATE_LIMIT_EXCEEDED"; } readonly code: "AI_PROVIDER_WORKSPACE_RATE_LIMIT_EXCEEDED"; }

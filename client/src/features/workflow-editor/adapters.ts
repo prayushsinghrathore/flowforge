@@ -1,0 +1,16 @@
+import type { CanonicalWorkflowDefinition, WorkflowEdge, WorkflowNode, WorkflowExecutionStep } from "@flowforge/common";
+import type { Edge, Node, Connection } from "@xyflow/react";
+import { nanoid } from "nanoid";
+
+export type FlowWorkflowNode = Node<{ id: string; type: string; title: string; category: WorkflowNode["category"]; configuration: Readonly<Record<string, unknown>>; metadata?: Readonly<Record<string, unknown>>; executionStatus?: WorkflowExecutionStep["status"] }, "workflowNode">;
+export type FlowWorkflowEdge = Edge<{ metadata?: Readonly<Record<string, unknown>> }>;
+const title = (type: string) => type.split(".").slice(1).map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+export function canonicalNodeToFlowNode(node: WorkflowNode): FlowWorkflowNode { return { id: node.id, type: "workflowNode", position: node.position, data: { id: node.id, type: node.type, title: title(node.type), category: node.category, configuration: node.configuration, metadata: node.metadata } }; }
+export function canonicalToEditor(workflow: CanonicalWorkflowDefinition) { return { nodes: workflow.nodes.map(canonicalNodeToFlowNode), edges: workflow.edges.map(edge => ({ id: edge.id, source: edge.source, target: edge.target, data: { metadata: edge.metadata } })) as FlowWorkflowEdge[] }; }
+export function flowNodeToCanonical(node: FlowWorkflowNode): WorkflowNode { return { id: node.id, type: node.data.type, category: node.data.category, position: node.position, configuration: node.data.configuration, ...(node.data.metadata ? { metadata: node.data.metadata } : {}) }; }
+export function editorToWorkflowDraft(input: { name: string; description?: string; schemaVersion: string }, nodes: readonly FlowWorkflowNode[], edges: readonly FlowWorkflowEdge[]) { return { ...input, nodes: nodes.map(flowNodeToCanonical), edges: edges.map(edge => ({ id: edge.id, source: edge.source, target: edge.target, ...(edge.data?.metadata ? { metadata: edge.data.metadata } : {}) })) }; }
+export function createEditorEdge(connection: Connection, existing: readonly FlowWorkflowEdge[], _nodes: readonly FlowWorkflowNode[]): FlowWorkflowEdge | undefined { if (!connection.source || !connection.target || existing.some(edge => edge.source === connection.source && edge.target === connection.target)) return undefined; return { id: nanoid(10), source: connection.source, target: connection.target, data: { metadata: {} } }; }
+export function updateFlowNodeConfiguration(node: FlowWorkflowNode, key: string, value: unknown): FlowWorkflowNode { return { ...node, data: { ...node.data, configuration: { ...node.data.configuration, [key]: value } } }; }
+export function updateFlowEdgeMetadata(edge: FlowWorkflowEdge, key: string, value: unknown): FlowWorkflowEdge { return { ...edge, data: { ...edge.data, metadata: { ...(edge.data?.metadata ?? {}), [key]: value } } }; }
+export function applyExecutionStates(nodes: readonly FlowWorkflowNode[], steps: readonly WorkflowExecutionStep[]) { const statuses = new Map(steps.map(step => [step.nodeId, step.status])); return nodes.map(node => ({ ...node, data: { ...node.data, executionStatus: statuses.get(node.id) } })); }
+export function workflowFingerprint(value: unknown) { return JSON.stringify(value); }

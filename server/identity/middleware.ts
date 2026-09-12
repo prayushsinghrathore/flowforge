@@ -1,0 +1,20 @@
+import { parse } from "cookie";
+import { timingSafeEqual } from "node:crypto";
+import type { NextFunction, Request, Response } from "express";
+import { AuthenticationRequiredError, WorkspaceForbiddenError } from "./errors";
+import { WorkspacePermissionError } from "./errors";
+import { roleHasPermission } from "./permissions";
+import { IDENTITY_CSRF_COOKIE, IDENTITY_SESSION_COOKIE, IdentityService } from "./service";
+import type { IdentityContext, WorkspacePermission, WorkspaceSummary } from "./types";
+
+declare global { namespace Express { interface Request { identity?: IdentityContext; activeWorkspace?: WorkspaceSummary; } } }
+
+export function requestIsSecure(request: Request) { return request.protocol === "https" || request.get("x-forwarded-proto") === "https"; }
+export function sessionCookieOptions(request: Request) { return { httpOnly: true, secure: process.env.NODE_ENV === "production" ? true : requestIsSecure(request), sameSite: "lax" as const, path: "/", maxAge: 1000 * 60 * 60 * 24 * 7 }; }
+export function csrfCookieOptions(request: Request) { return { httpOnly: false, secure: process.env.NODE_ENV === "production" ? true : requestIsSecure(request), sameSite: "lax" as const, path: "/", maxAge: 1000 * 60 * 60 * 24 * 7 }; }
+export function attachIdentity(service = new IdentityService()) { return async (request: Request, _response: Response, next: NextFunction) => { try { const token = parse(request.headers.cookie ?? "")[IDENTITY_SESSION_COOKIE]; request.identity = await service.getIdentity(token); next(); } catch (error) { next(error); } }; }
+export function requireIdentity(request: Request, _response: Response, next: NextFunction) { if (!request.identity) return next(new AuthenticationRequiredError()); next(); }
+export function requireSameOrigin(request: Request, _response: Response, next: NextFunction) { const origin = request.get("origin"); if (origin) { const expected = `${requestIsSecure(request) ? "https" : "http"}://${request.get("host")}`; if (origin !== expected) return next(new WorkspaceForbiddenError()); } const cookies = parse(request.headers.cookie ?? ""); const sessionToken = cookies[IDENTITY_SESSION_COOKIE]; if (sessionToken && !["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase())) { const expected = cookies[IDENTITY_CSRF_COOKIE]; const supplied = request.get("x-csrf-token"); if (!expected || !supplied || expected.length !== supplied.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(supplied))) return next(new WorkspaceForbiddenError()); } next(); }
+export function requireActiveWorkspace(service = new IdentityService()) { return async (request: Request, _response: Response, next: NextFunction) => { try { if (!request.identity) throw new AuthenticationRequiredError(); const workspaceId = request.get("x-flowforge-workspace"); if (!workspaceId) throw new WorkspaceForbiddenError(); request.activeWorkspace = await service.getWorkspaceForUser(request.identity.user.id, workspaceId); next(); } catch (error) { next(error); } }; }
+export function requireActiveWorkspaceFromStreamQuery(service = new IdentityService()) { return async (request: Request, _response: Response, next: NextFunction) => { try { if (!request.identity) throw new AuthenticationRequiredError(); const candidate = new URL(request.originalUrl, `http://${request.get("host") ?? "localhost"}`).searchParams.get("workspace"); const workspaceId = candidate && /^[a-zA-Z0-9-]{1,64}$/.test(candidate) ? candidate : undefined; if (!workspaceId) throw new WorkspaceForbiddenError(); request.activeWorkspace = await service.getWorkspaceForUser(request.identity.user.id, workspaceId); next(); } catch (error) { next(error); } }; }
+export function requireWorkspacePermission(permission: WorkspacePermission) { return (request: Request, _response: Response, next: NextFunction) => { if (!request.activeWorkspace) return next(new WorkspaceForbiddenError()); if (!roleHasPermission(request.activeWorkspace.role, permission)) return next(new WorkspacePermissionError()); next(); }; }

@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1788820717607,
+      "tag": "0000_chief_skin",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1788821408490,
+      "tag": "0001_fuzzy_grandmaster",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1788889498911,
+      "tag": "0002_silly_kitty_pryde",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1788889498918911,
+      "tag": "0005_dashing_wolf_cub",
+      "breakpoints": true
+    }
+  ]
+}
