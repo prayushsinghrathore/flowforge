@@ -309,6 +309,7 @@ Recommended launch choices:
 | Security   | GuardDuty, Security Hub, dependency scanning, restore testing, and an external review |
 
 See the [production readiness guide](docs/production-readiness.md) for the deployment sequence and required account decisions.
+See the [phasewise production roadmap](docs/phasewise-production-roadmap.md) for the phase plan, approval gates, and latest phase audit.
 
 ## 📊 Production scorecard
 
