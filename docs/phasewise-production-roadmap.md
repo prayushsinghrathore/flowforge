@@ -36,20 +36,32 @@ Only Phase 1 is active. After its audit is delivered, pause for explicit owner a
 - Added a one-shot `migrate` service that waits for MySQL health and runs `pnpm db:migrate`; the app now waits for successful migration completion.
 - Added support for an explicitly supplied `DATABASE_URL`, with the Compose-local MySQL URL as a default.
 - Added `.dockerignore` entries for Git metadata, dependencies, build output, local environment files, logs, and local databases.
+- Fixed the Docker build context so the pinned `wouter` package patch is available during the frozen dependency install.
+- Corrected the collaboration migration to use the actual persisted column names, expand the role enum before converting legacy values, and split SQL into Drizzle statement breakpoints. Fresh MySQL execution exposed this defect before app startup; the migration gate correctly held the app until it passed.
 - Added this approval-gated roadmap and phase audit record.
 
-### Evidence and remaining Phase 1 checks
+### Final Phase 1 audit
 
-| Check                                         | Result                                                                  |
-| --------------------------------------------- | ----------------------------------------------------------------------- |
-| TypeScript typecheck                          | Passed after Phase 1 edits.                                             |
-| CI test suite                                 | Passed after Phase 1 edits: 31 files / 105 tests.                       |
-| Production build                              | Passed after Phase 1 edits.                                             |
-| Drizzle schema alignment                      | Passed after Phase 1 edits.                                             |
-| Compose YAML syntax                           | Parsed successfully with the system YAML parser.                        |
-| Docker Compose semantic validation            | Not verified: Docker/Compose is unavailable in the current environment. |
-| Container image build and migration execution | Not verified: requires Docker and a reachable MySQL service.            |
+| Expected outcome                                      | Result and evidence                                                                                           |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Docker Compose configuration validates                | Passed: Compose accepted and started the production-style stack.                                              |
+| App and migration images build                        | Passed: both images built from the repository Dockerfile.                                                     |
+| App runs as an unprivileged account                   | Passed: Dockerfile sets the runtime user to `node`.                                                          |
+| MySQL reaches healthy status                           | Passed: local Docker MySQL 8.4 reported healthy.                                                              |
+| Migrations finish before app startup                   | Passed: migration service exited 0; all 4 migration records exist; app only started after success.            |
+| App readiness checks the database                     | Passed: `/ready` returned `status: ready` and `databaseReachable: true`.                                     |
+| Web entry point responds                               | Passed: `http://127.0.0.1:3000/` returned HTTP 200.                                                          |
+| Container healthcheck                                  | Passed: app container reported healthy.                                                                       |
+| TypeScript typecheck                                   | Passed: `pnpm typecheck`.                                                                                     |
+| CI test suite                                          | Passed: 31 files / 105 tests.                                                                                |
+| Drizzle schema consistency                             | Passed inside the running app container: `pnpm db:check`.                                                     |
+| Production build                                       | Passed as part of the Docker image build (frontend and backend).                                              |
+| Secret and generated-file build-context exclusions     | Implemented in `.dockerignore`; local credentials are supplied at runtime, not baked into the image.          |
 
 ### Phase 1 completion estimate
 
-**Repository code/documentation scope: 100% complete. Phase verification: 85%.** The Compose structure, migration ordering, build-context exclusions, and instructions are updated. Typecheck, all 105 tests, production build, schema check, formatting, whitespace, and YAML syntax checks pass. Native Compose semantic validation and an actual container/database boot remain unverified because Docker is unavailable here. Cloud deployment and live MySQL verification are Phase 2 work.
+**Phase 1 scope: 100% complete; verification: 100%.** The Docker-backed deployment baseline has now been built and booted against a fresh local MySQL database, and its migration gate, readiness endpoint, HTTP response, container health, typecheck, full CI suite, schema check, and production build all pass.
+
+**Not included in Phase 1:** this is a local Docker verification, not a cloud production deployment. AWS accounts/network/runtime, managed cloud MySQL, DNS/HTTPS/CDN, production secrets, backups, identity-provider setup, live AI/email/billing credentials, external security validation, and launch operations remain in their later approval-gated phases. No production credentials or external services were provisioned here.
+
+Phase 1 is complete. Phase 2 remains paused until the owner explicitly approves it.
