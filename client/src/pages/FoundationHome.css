@@ -1,0 +1,13 @@
+.forge-module:focus-visible, .forge-phase:focus-visible { outline: 3px solid rgba(123,97,214,.48); outline-offset: 3px; }
+.forge-module small { display: inline-block; margin-top: 10px; color: #777870; font-size: 9px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.forge-phase { grid-template-columns: 29px minmax(0, 1fr) auto 8px; min-height: 34px; color: #777870; text-decoration: none; border-radius: 7px; transition: background 150ms ease-out, color 150ms ease-out; }
+.forge-phase:hover { color: var(--forge-graphite); background: rgba(255,255,255,.58); }
+.forge-phase small { color: #8a8b84; font-size: 8px; font-weight: 750; text-align: right; }
+.forge-phase.available { color: #58674a; }
+.forge-phase.available i { background: var(--forge-turquoise); box-shadow: 0 0 0 3px rgba(66,169,162,.11); }
+.forge-phase.storage { color: #765c37; }
+.forge-phase.storage i { background: #d59e5e; box-shadow: 0 0 0 3px rgba(213,158,94,.12); }
+.forge-phase.checking i { background: #9d9e97; animation: forge-phase-pulse 1s ease-in-out infinite alternate; }
+.forge-phase-note { margin: 11px 0 0; padding-top: 10px; color: #777870; border-top: 1px solid rgba(200,197,188,.65); font-size: 9px; line-height: 1.5; }
+@keyframes forge-phase-pulse { to { opacity: .4; } }
+@media (max-width: 620px) { .forge-phase { grid-template-columns: 25px minmax(0, 1fr) auto 8px; gap: 6px; font-size: 10px; }.forge-phase small { font-size: 7px; } }

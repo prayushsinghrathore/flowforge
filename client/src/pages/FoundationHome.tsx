@@ -24,21 +24,23 @@ import { WorkflowLedger } from "@/components/WorkflowLedger";
 import { WorkspaceAdministration } from "@/components/WorkspaceAdministration";
 import { InvitationAcceptance } from "@/components/InvitationAcceptance";
 import { useIdentity } from "@/contexts/IdentityContext";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link } from "wouter";
+import "./FoundationHome.css";
 
 const foundationModules = [
-  { icon: Braces, label: "Canonical contracts", detail: "Domain-owned workflow types", accent: "violet", target: "#contracts" },
-  { icon: Route, label: "Versioned API", detail: "Validated workflow CRUD", accent: "orange", target: "#workflow-registry" },
-  { icon: Database, label: "Workflow persistence", detail: "Drizzle record + migration", accent: "lime", target: "#workflow-registry" },
-  { icon: ShieldCheck, label: "Safety boundaries", detail: "Secrets and AI stay outside graphs", accent: "turquoise", target: "#boundaries" },
+  { icon: Braces, label: "Canonical contracts", detail: "Versioned domain model used by the editor", accent: "violet", target: "/workflows/new", action: "Open builder" },
+  { icon: Route, label: "Versioned API", detail: "Validated workflow endpoints and records", accent: "orange", target: "#workflow-registry", action: "Open registry" },
+  { icon: Database, label: "Workflow persistence", detail: "Database-backed when MySQL is configured", accent: "lime", target: "#workflow-registry", action: "View workflows" },
+  { icon: ShieldCheck, label: "Safety boundaries", detail: "Workspace access is checked by the server", accent: "turquoise", target: "#boundaries", action: "View guardrails" },
 ];
 
 const phaseMap = [
-  ["00", "Foundation", "complete"],
-  ["01", "Persistence", "complete"],
-  ["02", "Visual builder", "complete"],
-  ["03", "Execution planning", "complete"],
-  ["04", "Collaboration & operations", "active"],
+  { number: "00", label: "Foundation", target: "#foundation", status: "Available", tone: "available" },
+  { number: "01", label: "Persistence", target: "#workflow-registry", status: "storage", tone: "storage" },
+  { number: "02", label: "Visual builder", target: "/workflows/new", status: "Available", tone: "available" },
+  { number: "03", label: "Execution planning", target: "/workflows/new", status: "Safe dry-run", tone: "available" },
+  { number: "04", label: "Collaboration & operations", target: "#workspace-administration", status: "storage", tone: "storage" },
 ];
 
 export default function FoundationHome() {
@@ -47,6 +49,21 @@ export default function FoundationHome() {
   const [workspaceName, setWorkspaceName] = useState("");
   const [workspaceError, setWorkspaceError] = useState<string>();
   const [creating, setCreating] = useState(false);
+  const [databaseState, setDatabaseState] = useState<"checking" | "connected" | "not-configured" | "unavailable" | "unknown">("checking");
+  useEffect(() => {
+    let active = true;
+    void fetch("/ready", { credentials: "same-origin" }).then(async response => {
+      const payload = await response.json() as { checks?: { databaseConfigured?: boolean; databaseReachable?: boolean } };
+      if (!active) return;
+      if (payload.checks?.databaseConfigured && payload.checks.databaseReachable) setDatabaseState("connected");
+      else if (payload.checks?.databaseConfigured) setDatabaseState("unavailable");
+      else if (payload.checks?.databaseConfigured === false) setDatabaseState("not-configured");
+      else setDatabaseState("unknown");
+    }).catch(() => { if (active) setDatabaseState("unknown"); });
+    return () => { active = false; };
+  }, []);
+  const storageStatus = databaseState === "checking" ? "Checking…" : databaseState === "connected" ? "Database connected" : databaseState === "not-configured" ? "No database" : databaseState === "unavailable" ? "Database offline" : "Status unknown";
+  const storageTone = databaseState === "connected" ? "available" : databaseState === "checking" ? "checking" : "storage";
   const create = async (event: React.FormEvent) => { event.preventDefault(); setCreating(true); setWorkspaceError(undefined); try { await createWorkspace(workspaceName); setWorkspaceName(""); setCreatingWorkspace(false); } catch (error) { setWorkspaceError(error instanceof Error ? error.message : "Workspace creation failed"); } finally { setCreating(false); } };
   return (
     <div className="forge-shell">
@@ -88,11 +105,12 @@ export default function FoundationHome() {
         <section className="forge-section" id="contracts">
           <div className="forge-section-heading"><div><p className="forge-eyebrow">SYSTEM MATERIALS</p><h2>Workshop modules</h2></div><span>Identity-aware workspace</span></div>
           <div className="forge-module-grid">
-            {foundationModules.map(({ icon: Icon, label, detail, accent, target }) => (
-              <a href={target} className={`forge-module forge-accent-${accent}`} key={label}>
-                <div className="forge-module-icon"><Icon size={19} /></div><div><h3>{label}</h3><p>{detail}</p></div><ArrowUpRight size={16} className="forge-module-arrow" />
-              </a>
-            ))}
+            {foundationModules.map(({ icon: Icon, label, detail, accent, target, action }) => {
+              const contents = <><div className="forge-module-icon"><Icon size={19} /></div><div><h3>{label}</h3><p>{detail}</p><small>{action}</small></div><ArrowUpRight size={16} className="forge-module-arrow" /></>;
+              return target.startsWith("/")
+                ? <Link href={target} className={`forge-module forge-accent-${accent}`} key={label}>{contents}</Link>
+                : <a href={target} className={`forge-module forge-accent-${accent}`} key={label}>{contents}</a>;
+            })}
           </div>
         </section>
         <section className="forge-bottom-grid">
@@ -102,7 +120,15 @@ export default function FoundationHome() {
           </article>
           <article className="forge-phase-card" id="phase-map">
             <div className="forge-section-heading"><div><p className="forge-eyebrow">ROADMAP</p><h2>Phase boundary</h2></div></div>
-            <div className="forge-phase-list">{phaseMap.map(([number, label, state]) => <div className={`forge-phase ${state}`} key={number}><span>{number}</span><strong>{label}</strong><i /></div>)}</div>
+            <div className="forge-phase-list">{phaseMap.map(({ number, label, target, status, tone }) => {
+              const currentStatus = tone === "storage" ? storageStatus : status;
+              const currentTone = tone === "storage" ? storageTone : tone;
+              const contents = <><span>{number}</span><strong>{label}</strong><small>{currentStatus}</small><i /></>;
+              return target.startsWith("/")
+                ? <Link href={target} className={`forge-phase ${currentTone}`} key={number}>{contents}</Link>
+                : <a href={target} className={`forge-phase ${currentTone}`} key={number}>{contents}</a>;
+            })}</div>
+            <p className="forge-phase-note" role="status">{databaseState === "connected" ? "Workspace and collaboration data can persist through the configured database." : databaseState === "not-configured" ? "Local development uses temporary in-memory data. Workflows and workspace changes reset when the server restarts." : databaseState === "unavailable" ? "A database is configured but not reachable. Persistent operations may fail until connectivity is restored." : databaseState === "checking" ? "Checking whether this workspace has durable database storage…" : "Storage status could not be confirmed. Use Refresh in the registry to check its live connection."}</p>
           </article>
         </section>
         <WorkspaceOperations />
