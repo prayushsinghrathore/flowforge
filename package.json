@@ -20,8 +20,9 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.693.0",
-    "@aws-sdk/s3-request-presigner": "^3.693.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1185.0",
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@aws-sdk/s3-request-presigner": "^3.1185.0",
     "@flowforge/common": "workspace:0.0.0-phase0",
     "@hookform/resolvers": "^5.2.2",
     "@radix-ui/react-accordion": "^1.2.12",
@@ -51,11 +52,11 @@
     "@radix-ui/react-toggle-group": "^1.1.11",
     "@radix-ui/react-tooltip": "^1.2.8",
     "@tanstack/react-query": "^5.90.2",
-    "@trpc/client": "^11.6.0",
-    "@trpc/react-query": "^11.6.0",
-    "@trpc/server": "^11.6.0",
+    "@trpc/client": "^11.36.7",
+    "@trpc/react-query": "^11.36.7",
+    "@trpc/server": "^11.36.7",
     "@xyflow/react": "^12.11.3",
-    "axios": "^1.12.0",
+    "axios": "^1.22.0",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -63,7 +64,7 @@
     "cookie": "^1.0.2",
     "date-fns": "^4.1.0",
     "dotenv": "^17.2.2",
-    "drizzle-orm": "^0.44.5",
+    "drizzle-orm": "^0.45.4",
     "embla-carousel-react": "^8.6.0",
     "express": "^4.21.2",
     "express-rate-limit": "^8.6.2",
@@ -71,8 +72,8 @@
     "input-otp": "^1.4.2",
     "jose": "6.1.0",
     "lucide-react": "^0.453.0",
-    "mysql2": "^3.15.0",
-    "nanoid": "^5.1.5",
+    "mysql2": "^3.26.1",
+    "nanoid": "^6.0.2",
     "next-themes": "^0.4.6",
     "react": "^19.2.1",
     "react-day-picker": "^9.11.1",
@@ -81,13 +82,13 @@
     "react-resizable-panels": "^3.0.6",
     "recharts": "^2.15.2",
     "sonner": "^2.0.7",
-    "streamdown": "^1.4.0",
+    "streamdown": "^1.6.11",
     "superjson": "^1.13.3",
     "tailwind-merge": "^3.3.1",
     "tailwindcss-animate": "^1.0.7",
     "vaul": "^1.1.2",
     "wouter": "^3.3.5",
-    "zod": "^4.1.12"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@builder.io/vite-plugin-jsx-loc": "^0.1.1",
@@ -119,7 +120,24 @@
       "wouter@3.7.1": "patches/wouter@3.7.1.patch"
     },
     "overrides": {
-      "tailwindcss>nanoid": "3.3.7"
+      "tailwindcss>nanoid": "3.3.7",
+      "@smithy/config-resolver": "^4.4.0",
+      "mdast-util-to-hast": "^13.2.1",
+      "fast-xml-parser": "^5.12.1",
+      "qs": "^6.16.1",
+      "path-to-regexp@<0.1.13": "0.1.13",
+      "dompurify": "^3.5.0",
+      "lodash": "^4.18.0",
+      "lodash-es": "^4.18.0",
+      "uuid": "^11.1.1",
+      "mermaid": "^11.16.1",
+      "form-data": "^4.0.6",
+      "body-parser@<1.20.9": "1.20.9",
+      "ip-address": "^10.7.4",
+      "katex": "^0.18.2",
+      "proxy-addr": "^2.0.8",
+      "follow-redirects": "^1.16.0",
+      "nanoid@>=4.0.0 <5.1.16": "^5.1.16"
     }
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MockProvider } from "./mockProvider";
-import { AnthropicMessagesProvider, OpenAiResponsesProvider } from "./openAiProvider";
+import { AnthropicMessagesProvider, OpenAiCompatibleChatProvider, OpenAiResponsesProvider } from "./openAiProvider";
 import { calculateProviderUsage } from "./providerContracts";
 import { normalizeProviderError } from "./providerErrors";
 import { ANTHROPIC_FALLBACK_ENABLED, ANTHROPIC_HAIKU_4_5_MODEL, providerRegistry } from "./providerRegistry";
@@ -67,6 +67,25 @@ describe("Phase 5C provider registry and adapters", () => {
     expect(captured?.headers).toMatchObject({ "x-api-key": "server-only-key", "anthropic-version": "2023-06-01" }); expect(JSON.parse(String(captured?.body))).toMatchObject({ model: ANTHROPIC_HAIKU_4_5_MODEL, stream: false, messages: [{ role: "user", content: "Hello provider" }] });
     const failed = new AnthropicMessagesProvider({ resolve: async () => "server-only-key" }, "https://api.anthropic.com/v1", (async () => response({ error: { message: "Rate limited", type: "rate_limit_error" } }, 429)) as typeof fetch);
     await expect(failed.execute({ ...request, model: ANTHROPIC_HAIKU_4_5_MODEL })).rejects.toMatchObject({ code: "AI_PROVIDER_RATE_LIMIT", retryable: true });
+  });
+
+  it("calls Gemini and Azure OpenAI through their official compatible endpoints with server-only keys", async () => {
+    let geminiUrl = ""; let geminiInit: RequestInit | undefined;
+    const gemini = new OpenAiCompatibleChatProvider("gemini", { resolve: async () => "google-server-key" }, undefined, (async (url, init) => { geminiUrl = String(url); geminiInit = init; return response({ choices: [{ message: { content: "Gemini reply" } }], usage: { prompt_tokens: 5, completion_tokens: 2 } }); }) as typeof fetch);
+    const geminiResult = await gemini.execute({ ...request, model: "gemini-2.5-flash", responseSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] } });
+    expect(geminiUrl).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+    expect((geminiInit?.headers as Record<string, string>).authorization).toBe("Bearer google-server-key");
+    expect(JSON.parse(String(geminiInit?.body))).toMatchObject({ model: "gemini-2.5-flash", response_format: { type: "json_schema" } });
+    expect(geminiResult).toMatchObject({ completion: "Gemini reply", estimatedInputTokens: 5, estimatedOutputTokens: 2 });
+    expect(JSON.stringify(geminiResult)).not.toContain("google-server-key");
+
+    let azureInit: RequestInit | undefined;
+    const azure = new OpenAiCompatibleChatProvider("azure-openai", { resolve: async () => "azure-server-key" }, "https://team.openai.azure.com/openai/v1", (async (_url, init) => { azureInit = init; return response({ choices: [{ message: { content: "Azure reply" } }] }); }) as typeof fetch);
+    const azureResult = await azure.execute({ ...request, model: "flowforge-deployment" });
+    expect((azureInit?.headers as Record<string, string>)['api-key']).toBe("azure-server-key");
+    expect(JSON.parse(String(azureInit?.body))).toMatchObject({ model: "flowforge-deployment" });
+    expect(azureResult.completion).toBe("Azure reply");
+    expect(() => new OpenAiCompatibleChatProvider("azure-openai", { resolve: async () => "key" }, "https://untrusted.example/openai/v1")).toThrow(/official HTTPS API/i);
   });
 
   it("redacts OpenAI response chunks and invalid structured-output content from persisted runtime events", () => {

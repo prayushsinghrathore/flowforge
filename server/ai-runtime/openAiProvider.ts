@@ -38,3 +38,45 @@ export class AnthropicMessagesProvider implements AIProvider {
   async execute(request: AIProviderRequest): Promise<ProviderResult> { const issues = this.validate(request); if (issues.length) throw new Error(issues.map(item => item.message).join(" · ")); const started = Date.now(); const { response, attempts } = await this.send(request, false); const parsed = await response.json().catch(() => ({})) as AnthropicResponse; const usage = parsed.usage ?? {}; return { completion: anthropicText(parsed), estimatedInputTokens: usage.input_tokens ?? this.estimateTokens(request).input, estimatedOutputTokens: usage.output_tokens ?? this.estimateTokens(request).output, simulatedLatencyMs: Date.now() - started, metadata: { ...this.metadata(), providerLatencyMs: Date.now() - started, transportAttempts: attempts, dryRun: false } }; }
   async *stream(request: AIProviderRequest): AsyncIterable<ProviderStreamChunk> { if (request.dryRun) { yield { kind: "completed", result: await this.execute(request) }; return; } const started = Date.now(); const { response, attempts } = await this.send(request, true); if (!response.body) throw new NormalizedProviderError("AI_PROVIDER_INTERNAL", "Anthropic streaming response had no body", true); const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = ""; let value = ""; let inputTokens = this.estimateTokens(request).input; let outputTokens = 0; while (true) { const chunk = await reader.read(); if (chunk.done) break; buffer += decoder.decode(chunk.value, { stream: true }); const frames = buffer.split("\n\n"); buffer = frames.pop() ?? ""; for (const frame of frames) { const data = frame.split("\n").filter(line => line.startsWith("data:")).map(line => line.slice(5).trim()).join(""); if (!data) continue; const event = JSON.parse(data) as { type?: string; delta?: Readonly<{ text?: string; usage?: Readonly<{ output_tokens?: number }> }>; message?: Readonly<{ usage?: Readonly<{ input_tokens?: number }> }> }; if (event.type === "content_block_delta" && event.delta?.text) { value += event.delta.text; yield { kind: "token", text: event.delta.text }; } if (event.type === "message_start" && event.message?.usage?.input_tokens) inputTokens = event.message.usage.input_tokens; if (event.type === "message_delta" && event.delta?.usage?.output_tokens) outputTokens = event.delta.usage.output_tokens; if (event.type === "error") throw new NormalizedProviderError("AI_PROVIDER_INTERNAL", "Anthropic streaming returned an error event", true); } } yield { kind: "completed", result: { completion: value, estimatedInputTokens: inputTokens, estimatedOutputTokens: outputTokens || this.estimateTokens({ ...request, userPrompt: value }).output, simulatedLatencyMs: Date.now() - started, metadata: { ...this.metadata(), providerLatencyMs: Date.now() - started, transportAttempts: attempts, dryRun: false } } }; }
 }
+
+type ChatCompletionResponse = Readonly<{ choices?: readonly Readonly<{ message?: Readonly<{ content?: string | readonly Readonly<{ type?: string; text?: string }>[] }>; delta?: Readonly<{ content?: string }>; finish_reason?: string | null }>[]; usage?: Readonly<{ prompt_tokens?: number; completion_tokens?: number }>; error?: Readonly<{ message?: string }> }>;
+
+/** Server-only adapter for providers exposing the OpenAI Chat Completions compatibility API. */
+export class OpenAiCompatibleChatProvider implements AIProvider {
+  private readonly baseUrl: string;
+  constructor(
+    readonly id: "gemini" | "azure-openai",
+    private readonly secrets: SecretResolver = new LocalSecretResolver(),
+    baseUrl = id === "gemini" ? "https://generativelanguage.googleapis.com/v1beta/openai" : process.env.AZURE_OPENAI_ENDPOINT ?? "",
+    private readonly fetcher: typeof fetch = fetch,
+  ) {
+    const url = new URL(baseUrl);
+    const trusted = id === "gemini" ? url.hostname === "generativelanguage.googleapis.com" && url.pathname === "/v1beta/openai" : (url.hostname.endsWith(".openai.azure.com") || url.hostname.endsWith(".services.ai.azure.com")) && url.pathname.replace(/\/$/, "") === "/openai/v1";
+    if (url.protocol !== "https:" || !trusted || url.username || url.password || url.search || url.hash) throw new NormalizedProviderError("AI_PROVIDER_UNAVAILABLE", `${id} outbound policy only permits its official HTTPS API`, false);
+    this.baseUrl = url.toString().replace(/\/$/, "");
+  }
+  validate(request: AIProviderRequest) { return validateRequest(request, this.id, 128_000); }
+  estimateTokens(request: AIProviderRequest) { return tokenEstimate(request); }
+  estimateCost() { return 0; }
+  metadata() { return { adapter: `${this.id}-openai-compatible-v1`, externalNetwork: true, streaming: true, structuredOutput: true, requestRedacted: true, responseRedacted: true, outboundPolicy: `${this.id}-official-https` }; }
+  private async send(request: AIProviderRequest, stream: boolean) {
+    const apiKey = await this.secrets.resolve({ workspaceId: request.workspaceId ?? "", providerId: this.id, credentialReferenceId: request.credentialReferenceId });
+    const response = await this.fetcher(`${this.baseUrl}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", ...(this.id === "gemini" ? { authorization: `Bearer ${apiKey}` } : { "api-key": apiKey }) }, body: JSON.stringify({ model: request.model, messages: [{ role: "system", content: request.systemPrompt }, { role: "user", content: request.userPrompt }], temperature: request.temperature, max_tokens: request.maxTokens, stream, ...(request.responseSchema ? { response_format: { type: "json_schema", json_schema: { name: "flowforge_output", strict: true, schema: request.responseSchema } } } : {}) }), signal: AbortSignal.timeout(request.timeoutMs) });
+    if (!response.ok) { const parsed = await response.json().catch(() => ({})) as ChatCompletionResponse; throw normalizeProviderError(Object.assign(new Error(parsed.error?.message ?? `${this.id} response failed`), { status: response.status })); }
+    return response;
+  }
+  async execute(request: AIProviderRequest): Promise<ProviderResult> {
+    const issues = this.validate(request); if (issues.length) throw new Error(issues.map(item => item.message).join(" · "));
+    const started = Date.now(); const parsed = await (await this.send(request, false)).json().catch(() => ({})) as ChatCompletionResponse;
+    const content = parsed.choices?.[0]?.message?.content;
+    const completion = typeof content === "string" ? content : content?.filter(part => part.type === "text").map(part => part.text ?? "").join("") ?? "";
+    return { completion, estimatedInputTokens: parsed.usage?.prompt_tokens ?? this.estimateTokens(request).input, estimatedOutputTokens: parsed.usage?.completion_tokens ?? this.estimateTokens(request).output, simulatedLatencyMs: Date.now() - started, metadata: { ...this.metadata(), providerLatencyMs: Date.now() - started, dryRun: false } };
+  }
+  async *stream(request: AIProviderRequest): AsyncIterable<ProviderStreamChunk> {
+    if (request.dryRun) { yield { kind: "completed", result: await this.execute(request) }; return; }
+    const started = Date.now(); const response = await this.send(request, true); if (!response.body) throw new NormalizedProviderError("AI_PROVIDER_INTERNAL", `${this.id} stream had no body`, true);
+    const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = ""; let completion = ""; let inputTokens = this.estimateTokens(request).input; let outputTokens = 0;
+    while (true) { const chunk = await reader.read(); if (chunk.done) break; buffer += decoder.decode(chunk.value, { stream: true }); const frames = buffer.split("\n\n"); buffer = frames.pop() ?? ""; for (const frame of frames) { const data = frame.split("\n").filter(line => line.startsWith("data:")).map(line => line.slice(5).trim()).join(""); if (!data || data === "[DONE]") continue; let event: ChatCompletionResponse; try { event = JSON.parse(data) as ChatCompletionResponse; } catch { continue; } const delta = event.choices?.[0]?.delta?.content; if (delta) { completion += delta; yield { kind: "token", text: delta }; } inputTokens = event.usage?.prompt_tokens ?? inputTokens; outputTokens = event.usage?.completion_tokens ?? outputTokens; } }
+    yield { kind: "completed", result: { completion, estimatedInputTokens: inputTokens, estimatedOutputTokens: outputTokens || this.estimateTokens({ ...request, userPrompt: completion }).output, simulatedLatencyMs: Date.now() - started, metadata: { ...this.metadata(), providerLatencyMs: Date.now() - started, dryRun: false } } };
+  }
+}
