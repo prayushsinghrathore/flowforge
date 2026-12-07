@@ -4,11 +4,13 @@ import type { User } from "../../drizzle/schema";
 import { AccountExistsError, AuthenticationRequiredError, IdentityValidationError, InvitationConflictError, InvitationExpiredError, InvitationNotFoundError, InvalidCredentialsError, OwnershipProtectionError, WorkspaceForbiddenError, WorkspaceNotFoundError, WorkspacePermissionError, WorkspaceValidationError } from "./errors";
 import { roleCanManageTarget, roleHasPermission } from "./permissions";
 import { type IdentityRepository, identityRepository } from "./repository";
+import { deliverPasswordReset } from "./email";
 import { mfaService, MfaRequiredError } from "./mfa";
 import type { IdentityContext, WorkspaceInvitationSummary, WorkspaceMemberSummary, WorkspacePermission, WorkspaceRole, WorkspaceSummary } from "./types";
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+const PASSWORD_RESET_TTL_MS = 1000 * 60 * 30;
 export const IDENTITY_SESSION_COOKIE = "flowforge_session";
 export const IDENTITY_CSRF_COOKIE = "flowforge_csrf";
 
@@ -42,6 +44,35 @@ export class IdentityService {
     if (!user?.passwordHash || user.status !== "active" || !(await bcrypt.compare(login.password, user.passwordHash))) throw new InvalidCredentialsError();
     if (await mfaService.required(user.id)) { if (!login.mfaCode) throw new MfaRequiredError(); await mfaService.verify(user.id, login.mfaCode); }
     await this.repository.touchUser(user.id); const session = await this.createSession(user.id); const workspaces = await this.repository.listWorkspacesForUser(user.id); return { user, workspaces, session };
+  }
+  async requestPasswordReset(input: unknown, requestOrigin: string) {
+    const value = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+    const email = normalizeEmail(value.email);
+    if (!/^\S+@\S+\.\S+$/.test(email)) throw new IdentityValidationError(["A valid email is required"]);
+    const user = await this.repository.findUserByEmail(email);
+    let previewUrl: string | undefined;
+    if (user?.passwordHash && user.status === "active") {
+      const token = randomBytes(32).toString("base64url");
+      await this.repository.createPasswordResetToken({ tokenHash: hashToken(token), userId: user.id, expiresAt: new Date(Date.now() + PASSWORD_RESET_TTL_MS) });
+      try {
+        const delivery = await deliverPasswordReset(email, token, requestOrigin);
+        if (delivery.mode === "development-preview") previewUrl = delivery.resetUrl;
+      } catch (error) {
+        // Keep the public response indistinguishable for existing and unknown accounts.
+        console.error("[Identity] password recovery delivery failed", error instanceof Error ? error.name : "unknown error");
+      }
+    }
+    return { message: "If an account matches that address, password reset instructions will be sent." , ...(previewUrl ? { previewUrl } : {}) };
+  }
+  async resetPassword(input: unknown) {
+    const value = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+    const token = typeof value.token === "string" ? value.token : "";
+    const password = typeof value.password === "string" ? value.password : "";
+    if (password.length < 12 || password.length > 200) throw new IdentityValidationError(["Password must be between 12 and 200 characters"]);
+    if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) throw new IdentityValidationError(["This reset link is invalid or expired"]);
+    const updated = await this.repository.consumePasswordResetToken({ tokenHash: hashToken(token), passwordHash: await bcrypt.hash(password, 12) });
+    if (!updated) throw new IdentityValidationError(["This reset link is invalid or expired"]);
+    return { message: "Password updated. Please sign in again." };
   }
   async loginFederated(input: { openId: string; email: string; name: string }) {
     const existing = await this.repository.findUserByOpenId(input.openId);

@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { WorkflowStorageUnavailableError } from "../workflows/repository";
 import { AccountExistsError, AuthenticationRequiredError, IdentityValidationError, InvitationConflictError, InvitationExpiredError, InvitationNotFoundError, InvalidCredentialsError, OwnershipProtectionError, WorkspaceForbiddenError, WorkspaceNotFoundError, WorkspacePermissionError, WorkspaceValidationError } from "./errors";
 import { MfaInvalidCodeError, MfaRequiredError } from "./mfa";
 
@@ -17,5 +18,6 @@ export function identityApiErrorHandler(error: unknown, _request: Request, respo
   if (error instanceof InvitationConflictError) return response.status(409).json({ error: { code: "INVITATION_CONFLICT", message: error.message } });
   if (error instanceof InvitationExpiredError) return response.status(410).json({ error: { code: "INVITATION_EXPIRED", message: error.message } });
   if (error instanceof OwnershipProtectionError) return response.status(409).json({ error: { code: "OWNERSHIP_PROTECTED", message: error.message } });
+  if (error instanceof WorkflowStorageUnavailableError) return response.status(503).json({ error: { code: "IDENTITY_STORAGE_UNAVAILABLE", message: "Workspace persistence is not configured or reachable. Restore the database connection before retrying." } });
   return response.status(500).json({ error: { code: "API_INTERNAL_ERROR", message: "An unexpected API error occurred" } });
 }

@@ -17,7 +17,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const identityApi = {
   me: () => request<{ user: SafeUser; workspaces: Workspace[] }>("/api/v1/auth/me"),
   login: (input: { email: string; password: string; mfaCode?: string }) => request<{ user: SafeUser; workspaces: Workspace[] }>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(input) }),
-  authConfig: () => request<{ oidcEnabled: boolean; mfaAvailable: boolean }>("/api/v1/auth/config"),
+  authConfig: () => request<{ oidcEnabled: boolean; mfaAvailable: boolean; passwordRecoveryAvailable: boolean }>("/api/v1/auth/config"),
+  requestPasswordReset: (email: string) => request<{ message: string; previewUrl?: string }>("/api/v1/auth/password-reset/request", { method: "POST", body: JSON.stringify({ email }) }),
+  confirmPasswordReset: (token: string, password: string) => request<{ message: string }>("/api/v1/auth/password-reset/confirm", { method: "POST", body: JSON.stringify({ token, password }) }),
   register: (input: { name: string; email: string; password: string }) => request<{ user: SafeUser; workspace: Workspace; workspaces: Workspace[] }>("/api/v1/auth/register", { method: "POST", body: JSON.stringify(input) }),
   logout: () => request<void>("/api/v1/auth/logout", { method: "POST" }),
   createWorkspace: (name: string) => request<{ workspace: Workspace }>("/api/v1/workspaces", { method: "POST", body: JSON.stringify({ name }) }),

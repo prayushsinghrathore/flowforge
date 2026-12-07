@@ -6,6 +6,7 @@ import { IDENTITY_CSRF_COOKIE, IDENTITY_SESSION_COOKIE, IdentityService } from "
 import { toSafeUser } from "./types";
 import { randomBytes } from "node:crypto";
 import { registerOidcRoutes } from "./oidc";
+import { passwordRecoveryAvailable } from "./email";
 
 function wrap(handler: (request: Request, response: Response) => Promise<void>) { return (request: Request, response: Response, next: NextFunction) => void handler(request, response).catch(next); }
 function setIdentityCookies(request: Request, response: Response, token: string) { response.cookie(IDENTITY_SESSION_COOKIE, token, sessionCookieOptions(request)); response.cookie(IDENTITY_CSRF_COOKIE, randomBytes(24).toString("hex"), csrfCookieOptions(request)); }
@@ -13,7 +14,9 @@ function clearIdentityCookies(request: Request, response: Response) { const { ma
 
 export function createIdentityRouter(service = new IdentityService()) {
   const router = Router(); router.use((_request, response, next) => { response.setHeader("connection", "close"); next(); }); const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: "draft-8", legacyHeaders: false, skip: () => process.env.NODE_ENV === "test", handler: (_request, response) => response.status(429).json({ error: { code: "AUTH_RATE_LIMITED", message: "Too many authentication attempts. Try again later." } }) });
-  router.get("/auth/config", (_request, response) => response.json({ oidcEnabled: Boolean(process.env.OIDC_ISSUER_URL && process.env.OIDC_CLIENT_ID && process.env.OIDC_REDIRECT_URI), mfaAvailable: Boolean(process.env.JWT_SECRET || process.env.MFA_ENCRYPTION_KEY) }));
+  router.get("/auth/config", (_request, response) => response.json({ oidcEnabled: Boolean(process.env.OIDC_ISSUER_URL && process.env.OIDC_CLIENT_ID && process.env.OIDC_REDIRECT_URI), mfaAvailable: Boolean(process.env.JWT_SECRET || process.env.MFA_ENCRYPTION_KEY), passwordRecoveryAvailable: passwordRecoveryAvailable() }));
+  router.post("/auth/password-reset/request", authLimiter, requireSameOrigin, wrap(async (request, response) => { const origin = request.get("origin") ?? `${request.protocol}://${request.get("host") ?? "localhost"}`; response.json(await service.requestPasswordReset(request.body, origin)); }));
+  router.post("/auth/password-reset/confirm", authLimiter, requireSameOrigin, wrap(async (request, response) => { response.json(await service.resetPassword(request.body)); }));
   router.post("/auth/register", authLimiter, requireSameOrigin, wrap(async (request, response) => { const result = await service.register(request.body); setIdentityCookies(request, response, result.session.token); response.status(201).json({ user: toSafeUser(result.user), workspace: result.workspace, workspaces: [result.workspace] }); }));
   router.post("/auth/login", authLimiter, requireSameOrigin, wrap(async (request, response) => { const result = await service.login(request.body); setIdentityCookies(request, response, result.session.token); response.json({ user: toSafeUser(result.user), workspaces: result.workspaces }); }));
   router.post("/auth/logout", attachIdentity(service), requireSameOrigin, wrap(async (request, response) => { await service.logout(request.identity?.sessionId); clearIdentityCookies(request, response); response.status(204).send(); }));

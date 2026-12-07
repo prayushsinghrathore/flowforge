@@ -7,9 +7,11 @@ import FoundationHome from "./pages/FoundationHome";
 import WorkflowEditorPage from "./pages/WorkflowEditorPage";
 import AuthWorkshop from "./pages/AuthWorkshop";
 import { LoaderCircle } from "lucide-react";
+import PasswordResetPage from "./pages/PasswordResetPage";
 
 function Router() {
   const { user, activeWorkspace, loading } = useIdentity();
+  if (window.location.pathname === "/reset-password") return <PasswordResetPage />;
   if (loading) return <div className="identity-loading"><LoaderCircle className="is-spinning" size={20} /> Opening FlowForge…</div>;
   if (!user || !activeWorkspace) return <AuthWorkshop />;
   return (

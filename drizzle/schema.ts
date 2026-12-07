@@ -38,6 +38,14 @@ export const authSessions = mysqlTable("auth_sessions", {
   lastSeenAt: datetime("last_seen_at").notNull(),
 }, table => ({ tokenUnique: uniqueIndex("auth_sessions_token_unique").on(table.tokenHash), userIndex: index("auth_sessions_user_idx").on(table.userId), expiryIndex: index("auth_sessions_expiry_idx").on(table.expiresAt) }));
 
+export const passwordResetTokens = mysqlTable("password_reset_tokens", {
+  tokenHash: varchar("token_hash", { length: 128 }).primaryKey(),
+  userId: int("user_id").notNull(),
+  expiresAt: datetime("expires_at").notNull(),
+  consumedAt: datetime("consumed_at"),
+  createdAt: datetime("created_at").notNull(),
+}, table => ({ userIndex: index("password_reset_tokens_user_idx").on(table.userId), expiryIndex: index("password_reset_tokens_expiry_idx").on(table.expiresAt) }));
+
 export const userMfa = mysqlTable("user_mfa", {
   userId: int("user_id").primaryKey(),
   secretCiphertext: varchar("secret_ciphertext", { length: 512 }).notNull(),
