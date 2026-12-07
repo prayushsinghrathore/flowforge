@@ -1,5 +1,6 @@
 import type { Express, RequestHandler } from "express";
 import { createConnection } from "mysql2/promise";
+import { databaseUrlFromEnvironment } from "../_core/databaseConfig";
 
 export const healthPayload = () => ({
   status: "ok" as const,
@@ -10,8 +11,9 @@ export const healthPayload = () => ({
 });
 
 async function databaseCheck() {
-  if (!process.env.DATABASE_URL) return { configured: false, reachable: false };
-  try { const connection = await createConnection(process.env.DATABASE_URL); await connection.query("SELECT 1"); await connection.end(); return { configured: true, reachable: true }; } catch { return { configured: true, reachable: false }; }
+  const databaseUrl = databaseUrlFromEnvironment();
+  if (!databaseUrl) return { configured: false, reachable: false };
+  try { const connection = await createConnection(databaseUrl); await connection.query("SELECT 1"); await connection.end(); return { configured: true, reachable: true }; } catch { return { configured: true, reachable: false }; }
 }
 
 export const readinessPayload = async () => {
