@@ -10,7 +10,7 @@ type TriggerRecord = typeof workflowTriggers.$inferSelect;
 function map(record: TriggerRecord): WorkflowTrigger { return { id: record.id, workspaceId: record.workspaceId, workflowId: record.workflowId, type: record.type, name: record.name, ...(record.schedule ? { schedule: record.schedule } : {}), ...(record.secretHash ? { secretHash: record.secretHash } : {}), enabled: record.enabled, ...(iso(record.nextRunAt) ? { nextRunAt: iso(record.nextRunAt) } : {}), createdByUserId: record.createdByUserId, createdAt: record.createdAt.toISOString(), updatedAt: record.updatedAt.toISOString() }; }
 async function database() { const db = await getDb(); if (!db) throw new WorkflowStorageUnavailableError(); return db; }
 
-export const workflowTriggerRepository: WorkflowTriggerRepository = {
+const durableWorkflowTriggerRepository: WorkflowTriggerRepository = {
   async list(workspaceId, workflowId) { const db = await database(); return (await db.select().from(workflowTriggers).where(and(eq(workflowTriggers.workspaceId, workspaceId), eq(workflowTriggers.workflowId, workflowId))).orderBy(asc(workflowTriggers.createdAt))).map(map); },
   async find(id) { const db = await database(); const [record] = await db.select().from(workflowTriggers).where(eq(workflowTriggers.id, id)).limit(1); return record ? map(record) : undefined; },
   async create(input) { const db = await database(); const now = new Date(); const id = randomUUID(); await db.insert(workflowTriggers).values({ id, workspaceId: input.workspaceId, workflowId: input.workflowId, type: input.type, name: input.name, schedule: input.schedule ?? null, secretHash: input.secretHash ?? null, enabled: input.enabled, nextRunAt: input.nextRunAt ? new Date(input.nextRunAt) : null, createdByUserId: input.createdByUserId, createdAt: now, updatedAt: now }); const result = await this.find(id); if (!result) throw new WorkflowStorageUnavailableError(); return result; },
@@ -30,3 +30,6 @@ export class InMemoryWorkflowTriggerRepository implements WorkflowTriggerReposit
   async due(now: Date) { return Array.from(this.values.values()).filter(value => value.type === "schedule" && value.enabled && value.nextRunAt && new Date(value.nextRunAt) <= now); }
   async advance(id: string, expectedNextRunAt: string, nextRunAt: string) { const value = this.values.get(id); if (!value || !value.enabled || value.nextRunAt !== expectedNextRunAt) return false; this.values.set(id, { ...value, nextRunAt, updatedAt: new Date().toISOString() }); return true; }
 }
+
+/** Keep trigger API/scheduler state shared during local development; production remains database-backed. */
+export const workflowTriggerRepository: WorkflowTriggerRepository = process.env.DATABASE_URL ? durableWorkflowTriggerRepository : new InMemoryWorkflowTriggerRepository();

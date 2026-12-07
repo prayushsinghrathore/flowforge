@@ -29,14 +29,36 @@ describe("Phase 5B intelligence runtimes", () => {
   it("executes live HTTPS requests outside dry-run and redacts sensitive headers", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ accepted: true }), { status: 201, headers: { "content-type": "application/json", "x-request-id": "request-1" } }));
     vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("FLOWFORGE_CREDENTIAL_VENDOR_TOKEN", "test-only-provider-secret");
     try {
-      const liveContext = { ...context("integration.http", { method: "POST", url: "https://api.example.test/events", query: JSON.stringify({ customer: "{{customer.name}}" }), headers: JSON.stringify({ Authorization: "Bearer secret", "x-mode": "live" }), body: JSON.stringify({ name: "{{customer.name}}" }), timeoutMs: 1000 }), dryRun: false };
+      const liveContext = { ...context("integration.http", { method: "POST", url: "https://api.example.test/events", query: JSON.stringify({ customer: "{{customer.name}}", access_token: "query-secret" }), headers: JSON.stringify({ Authorization: "Bearer inline-secret", "x-mode": "live" }), credentialReferenceId: "vendor-token", body: JSON.stringify({ name: "{{customer.name}}" }), timeoutMs: 1000 }), dryRun: false };
       const live = await intelligenceRuntimeFor("integration.http")!.execute(liveContext);
       expect(fetchMock).toHaveBeenCalledOnce();
-      expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://api.example.test/events?customer=Ada");
-      expect(live.output).toMatchObject({ live: true, response: { status: 201, ok: true, body: { accepted: true } }, request: { headers: { Authorization: "[redacted]", "x-mode": "live" } } });
+      expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://api.example.test/events?customer=Ada&access_token=query-secret");
+      expect((fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>).authorization).toBe("Bearer test-only-provider-secret");
+      expect(live.output).toMatchObject({ live: true, response: { status: 201, ok: true, body: { accepted: true } }, request: { url: "https://api.example.test/events?customer=Ada&access_token=%5Bredacted%5D", headers: { authorization: "[redacted]", "x-mode": "live" } } });
     } finally {
       vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("blocks inline credentials, private integration targets, and redirects", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 302, headers: { location: "https://other.example.test/" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("FLOWFORGE_CREDENTIAL_VENDOR_TOKEN", "test-only-provider-secret");
+    try {
+      const inline = { ...context("integration.http", { method: "GET", url: "https://api.example.test/data", headers: JSON.stringify({ authorization: "Bearer inline" }) }), dryRun: false };
+      await expect(intelligenceRuntimeFor("integration.http")!.execute(inline)).rejects.toMatchObject({ code: "HTTP_CREDENTIAL_REFERENCE_REQUIRED" });
+      const privateTarget = { ...context("integration.http", { method: "GET", url: "https://[::ffff:127.0.0.1]/", credentialReferenceId: "vendor-token" }), dryRun: false };
+      await expect(intelligenceRuntimeFor("integration.http")!.execute(privateTarget)).rejects.toMatchObject({ code: "HTTP_TARGET_BLOCKED" });
+      const redirect = { ...context("integration.http", { method: "GET", url: "https://api.example.test/data", credentialReferenceId: "vendor-token" }), dryRun: false };
+      await expect(intelligenceRuntimeFor("integration.http")!.execute(redirect)).rejects.toMatchObject({ code: "HTTP_REDIRECT_BLOCKED" });
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe("manual");
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
     }
   });
 

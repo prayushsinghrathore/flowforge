@@ -1,4 +1,5 @@
 import type { ExecutionIssue, ExecutionPayload, WorkflowNode } from "@flowforge/common";
+import { isIP } from "node:net";
 import { renderTemplate } from "../ai-runtime/prompt";
 import type { ExecutionMemory, NodeExecutionContext, NodeResult, RuntimeValue, RuntimeVariables } from "../ai-runtime/types";
 import { resolveVariable, RuntimeVariableError, toRuntimeValue } from "../ai-runtime/variables";
@@ -8,6 +9,19 @@ export class IntelligenceRuntimeError extends Error { constructor(public readonl
 export interface IntelligenceNodeRuntime { readonly type: IntelligenceNodeType; validate(node: WorkflowNode): readonly ExecutionIssue[]; execute(context: NodeExecutionContext): Promise<NodeResult>; dryRun(context: NodeExecutionContext): Promise<NodeResult>; serialize(result: NodeResult): ExecutionPayload; deserialize(value: ExecutionPayload): ExecutionPayload; debug(context: NodeExecutionContext): Promise<NodeResult>; estimateExecution(node: WorkflowNode): Readonly<{ durationMs: number; summary: string }>; }
 
 const supportedMethods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
+function unsafeIntegrationHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host === "metadata.google.internal") return true;
+  if (host.startsWith("::ffff:")) return true;
+  const family = isIP(host);
+  if (family === 4) {
+    const [a, b] = host.split(".").map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168) || (a === 100 && b! >= 64 && b! <= 127);
+  }
+  if (family === 6) return host === "::" || host === "::1" || host.startsWith("fc") || host.startsWith("fd") || /^fe[89ab]/.test(host);
+  return false;
+}
+function integrationUrlForLogs(url: URL) { const safe = new URL(url); for (const key of Array.from(safe.searchParams.keys())) if (/token|key|secret|auth|password|signature/i.test(key)) safe.searchParams.set(key, "[redacted]"); return safe.toString(); }
 const issue = (code: string, message: string, node: WorkflowNode): ExecutionIssue => ({ code, message, nodeId: node.id });
 const text = (node: WorkflowNode, key: string) => typeof node.configuration[key] === "string" ? node.configuration[key] as string : "";
 const count = (node: WorkflowNode, key: string, fallback: number) => { const value = Number(node.configuration[key] ?? fallback); return Number.isFinite(value) ? value : fallback; };
@@ -29,29 +43,36 @@ function durationMs(value: string, unit: string) { if (/^P(T.*)?$/i.test(value))
 
 async function liveHttp(context: NodeExecutionContext, method: string, url: URL, configuredHeaders: Record<string, unknown>, body: unknown, credentialReference: string): Promise<NodeResult> {
   if (url.protocol !== "https:") throw new IntelligenceRuntimeError("HTTP_LIVE_HTTPS_REQUIRED", "Live HTTP integrations require HTTPS");
+  if (unsafeIntegrationHost(url.hostname)) throw new IntelligenceRuntimeError("HTTP_TARGET_BLOCKED", "Live HTTP integrations cannot target local, private, or link-local addresses");
+  const allowedHosts = (process.env.FLOWFORGE_HTTP_ALLOWED_HOSTS ?? "").split(",").map(host => host.trim().toLowerCase()).filter(Boolean);
+  if (process.env.NODE_ENV === "production" && (!allowedHosts.length || !allowedHosts.includes(url.hostname.toLowerCase()))) throw new IntelligenceRuntimeError("HTTP_TARGET_NOT_ALLOWLISTED", "Live HTTP integrations require the destination host to be allow-listed by an administrator");
   const timeoutMs = Math.min(60_000, Math.max(100, count(context.node, "timeoutMs", 5_000)));
   const headers = Object.fromEntries(Object.entries(record(deepResolve(configuredHeaders, context.variables))).map(([key, value]) => [key, String(value)]));
+  const sensitiveHeaders = Object.keys(headers).filter(key => /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key)$/i.test(key));
+  if (sensitiveHeaders.length && !credentialReference) throw new IntelligenceRuntimeError("HTTP_CREDENTIAL_REFERENCE_REQUIRED", "Authentication headers must use an approved credential reference");
+  for (const key of sensitiveHeaders) delete headers[key];
   if (credentialReference) {
     const envKey = `FLOWFORGE_CREDENTIAL_${credentialReference.replace(/[^A-Za-z0-9]/g, "_").toUpperCase()}`;
     const secret = process.env[envKey]?.trim();
     if (!secret) throw new IntelligenceRuntimeError("HTTP_CREDENTIAL_SECRET_MISSING", "The approved HTTP credential is not bound to a backend secret");
-    if (!Object.keys(headers).some(key => key.toLowerCase() === "authorization")) headers.authorization = `Bearer ${secret}`;
+    headers.authorization = `Bearer ${secret}`;
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const started = Date.now();
   try {
-    const response = await fetch(url, { method, headers, ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }), signal: controller.signal });
+    const response = await fetch(url, { method, headers, ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }), signal: controller.signal, redirect: "manual" });
+    if (response.status >= 300 && response.status < 400) throw new IntelligenceRuntimeError("HTTP_REDIRECT_BLOCKED", "Live HTTP integration redirects are blocked to protect credentials");
     const raw = await response.text();
     if (raw.length > 262_144) throw new IntelligenceRuntimeError("HTTP_RESPONSE_TOO_LARGE", "Live HTTP response exceeded the 256 KB safety limit");
     let parsed: unknown = raw;
     try { parsed = raw ? JSON.parse(raw) : undefined; } catch { /* Preserve non-JSON response bodies as text. */ }
     const responseHeaders = Object.fromEntries(Array.from(response.headers.entries()).filter(([key]) => !/(authorization|cookie|set-cookie|token|secret)/i.test(key)));
-    return result(context, { request: { method, url: url.toString(), headers: Object.fromEntries(Object.keys(headers).map(key => [key, /authorization|token|secret/i.test(key) ? "[redacted]" : headers[key]])), credentialReference: credentialReference ? "approved" : "none" }, response: { status: response.status, ok: response.ok, headers: responseHeaders, body: parsed }, live: true }, context.variables, Date.now() - started);
+    return result(context, { request: { method, url: integrationUrlForLogs(url), headers: Object.fromEntries(Object.keys(headers).map(key => [key, /authorization|token|secret|key/i.test(key) ? "[redacted]" : headers[key]])), credentialReference: credentialReference ? "approved" : "none" }, response: { status: response.status, ok: response.ok, headers: responseHeaders, body: parsed }, live: true }, context.variables, Date.now() - started);
   } catch (error) {
     if (error instanceof IntelligenceRuntimeError) throw error;
     if (error instanceof Error && error.name === "AbortError") throw new IntelligenceRuntimeError("HTTP_REQUEST_TIMEOUT", `Live HTTP request exceeded ${timeoutMs} ms`);
-    throw new IntelligenceRuntimeError("HTTP_REQUEST_FAILED", error instanceof Error ? error.message : "Live HTTP request failed");
+    throw new IntelligenceRuntimeError("HTTP_REQUEST_FAILED", "Live HTTP request failed; details are omitted to protect request data");
   } finally { clearTimeout(timer); }
 }
 

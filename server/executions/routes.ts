@@ -2,7 +2,7 @@ import { Router } from "express";
 import type { Express, RequestHandler, Response } from "express";
 import { createHash } from "crypto";
 import { ExecutionNotFoundError, ExecutionService, ExecutionValidationError } from "./service";
-import { DurableExecutionRepository, InMemoryExecutionRuntimeRepository } from "./runtimeRepository";
+import { executionRuntimeRepository, type DurableExecutionRepository, type InMemoryExecutionRuntimeRepository } from "./runtimeRepository";
 import { WorkflowNotFoundError } from "../workflows/service";
 import { WorkflowStorageUnavailableError } from "../workflows/repository";
 import { attachIdentity, requireActiveWorkspace, requireIdentity, requireSameOrigin, requireWorkspacePermission } from "../identity/middleware";
@@ -14,7 +14,7 @@ function fingerprint(value: Readonly<Record<string, unknown>>) { return createHa
 function sendExecutionError(error: unknown, response: Response) { if (error instanceof ExecutionValidationError) return response.status(400).json({ error: { code: "WORKFLOW_EXECUTION_VALIDATION_ERROR", message: error.message, issues: error.issues } }); if (error instanceof WorkflowNotFoundError || error instanceof ExecutionNotFoundError) return response.status(404).json({ error: { code: "EXECUTION_NOT_FOUND", message: "Execution was not found" } }); if (error instanceof WorkflowStorageUnavailableError) return response.status(503).json({ error: { code: "EXECUTION_STORAGE_UNAVAILABLE", message: error.message } }); return response.status(500).json({ error: { code: "EXECUTION_INTERNAL_ERROR", message: "An unexpected execution error occurred" } }); }
 
 export function createExecutionRouter(service = new ExecutionService(), options: { guards?: RequestHandler[]; eventWriter?: OperationsEventWriter; runtime?: DurableExecutionRepository | InMemoryExecutionRuntimeRepository } = {}) {
-  const router = Router(); const eventWriter = options.eventWriter ?? noOperationEvents; const durable = options.runtime ?? (process.env.DATABASE_URL ? new DurableExecutionRepository() : new InMemoryExecutionRuntimeRepository()); const serviceWithSnapshot = service as ExecutionService & { workflowSnapshot?: (workspaceId: string, workflowId: string) => Promise<Readonly<Record<string, unknown>>> }; if (typeof serviceWithSnapshot.workflowSnapshot !== "function") serviceWithSnapshot.workflowSnapshot = async () => ({});
+  const router = Router(); const eventWriter = options.eventWriter ?? noOperationEvents; const durable = options.runtime ?? executionRuntimeRepository; const serviceWithSnapshot = service as ExecutionService & { workflowSnapshot?: (workspaceId: string, workflowId: string) => Promise<Readonly<Record<string, unknown>>> }; if (typeof serviceWithSnapshot.workflowSnapshot !== "function") serviceWithSnapshot.workflowSnapshot = async () => ({});
   router.use(...(options.guards ?? [attachIdentity(), requireIdentity, requireActiveWorkspace()]));
   router.post("/workflows/:id/validate", requireSameOrigin, requireWorkspacePermission("execution:run"), async (request, response) => { try { response.json({ validation: await service.validate(request.activeWorkspace!.id, request.params.id) }); } catch (error) { sendExecutionError(error, response); } });
   router.post("/workflows/:id/plan", requireSameOrigin, requireWorkspacePermission("execution:run"), async (request, response) => { try { response.json({ plan: await service.plan(request.activeWorkspace!.id, request.params.id) }); } catch (error) { sendExecutionError(error, response); } });

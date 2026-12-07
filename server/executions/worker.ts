@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { ExecutionService } from "./service";
-import { DurableExecutionRepository } from "./runtimeRepository";
+import { executionRuntimeRepository, type DurableExecutionRepository, type InMemoryExecutionRuntimeRepository } from "./runtimeRepository";
 import type { RuntimeEvent, WorkflowExecution } from "@flowforge/common";
 
 const LEASE_MS = 120_000;
@@ -8,7 +8,8 @@ const LEASE_MS = 120_000;
 export class ExecutionWorker {
   readonly id = process.env.FLOWFORGE_WORKER_ID || `flowforge-${randomUUID()}`;
   private active = false;
-  constructor(private readonly runtime = new DurableExecutionRepository(), private readonly executions = new ExecutionService()) {}
+  private lastRecoveryAt = 0;
+  constructor(private readonly runtime: DurableExecutionRepository | InMemoryExecutionRuntimeRepository = executionRuntimeRepository, private readonly executions = new ExecutionService()) {}
 
   async processOne() {
     const job = await this.runtime.claim(this.id, LEASE_MS);
@@ -37,7 +38,7 @@ export class ExecutionWorker {
   }
 
   async drain(limit = 8) { let processed = 0; while (processed < limit && await this.processOne()) processed += 1; return processed; }
-  start(intervalMs = 750) { if (this.active) return; this.active = true; const poll = async () => { if (!this.active) return; try { await this.runtime.recoverStale(); await this.drain(); } finally { if (this.active) setTimeout(poll, intervalMs); } }; void poll(); }
+  start(intervalMs = 750) { if (this.active) return; this.active = true; const poll = async () => { if (!this.active) return; let processed = 0; try { if (Date.now() - this.lastRecoveryAt >= 30_000) { await this.runtime.recoverStale(); this.lastRecoveryAt = Date.now(); } processed = await this.drain(); } catch (error) { console.error("[ExecutionWorker] poll failed", error); } finally { if (this.active) setTimeout(poll, processed >= 8 ? 0 : intervalMs); } }; void poll(); }
   stop() { this.active = false; }
   private async finishCancelled(workspaceId: string, execution: WorkflowExecution) { const current = execution.status === "cancelling" ? execution : await this.runtime.transition(workspaceId, execution.id, "cancelling"); if (!current) return; await this.runtime.transition(workspaceId, execution.id, "cancelled", { completedAt: new Date().toISOString() }); await this.emit(workspaceId, execution.id, { type: "ExecutionCancelled", executionId: execution.id, at: new Date().toISOString(), data: { workerId: this.id } }); }
   private async emit(workspaceId: string, executionId: string, event: RuntimeEvent) { await this.runtime.appendEvent(workspaceId, executionId, event); }
