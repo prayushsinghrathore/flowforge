@@ -1,4 +1,5 @@
 import "dotenv/config";
+import "./databaseBootstrap";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -72,8 +73,9 @@ async function startServer() {
   registerOperationsRoutes(app, operations);
   registerCredentialReferenceRoutes(app, undefined, { eventWriter: operations });
   registerAiProviderRoutes(app, undefined, undefined, { eventWriter: operations });
-  if (process.env.DATABASE_URL && process.env.FLOWFORGE_EXECUTION_WORKER !== "false") new ExecutionWorker().start();
-  if (process.env.DATABASE_URL && process.env.FLOWFORGE_TRIGGER_SCHEDULER !== "false") triggers.startScheduler();
+  const localRuntimeEnabled = process.env.NODE_ENV !== "production";
+  if ((process.env.DATABASE_URL || localRuntimeEnabled) && process.env.FLOWFORGE_EXECUTION_WORKER !== "false") new ExecutionWorker().start();
+  if ((process.env.DATABASE_URL || localRuntimeEnabled) && process.env.FLOWFORGE_TRIGGER_SCHEDULER !== "false") triggers.startScheduler();
   app.use(credentialReferenceApiErrorHandler);
   app.use(aiProviderApiErrorHandler);
   app.use(operationsApiErrorHandler);

@@ -1,6 +1,7 @@
 import { defineConfig } from "drizzle-kit";
+import { databaseUrlFromEnvironment } from "./server/_core/databaseConfig";
 
-const connectionString = process.env.DATABASE_URL;
+const connectionString = databaseUrlFromEnvironment();
 if (!connectionString) {
   throw new Error("DATABASE_URL is required to run drizzle commands");
 }

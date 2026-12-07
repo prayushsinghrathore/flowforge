@@ -1,0 +1,447 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: FlowForge private ECS service, public CloudFront edge, authenticated operations, and deployment alarms.
+
+Parameters:
+  FoundationStackName:
+    Type: String
+    Description: Name of the deployed infra/aws/foundation.yml stack.
+  AppImageUri:
+    Type: String
+    Description: Immutable ECR image URI, including a commit-specific tag.
+  DatabaseAppSecretArn:
+    Type: String
+    Description: Secrets Manager JSON with username/password for the least-privilege application database user.
+  ApplicationSecretArn:
+    Type: String
+    Description: Secrets Manager JSON containing jwt_secret, mfa_encryption_key, metrics_token, provider keys, sendgrid_api_key, oidc_client_secret.
+  CloudFrontOriginPrefixListId:
+    Type: String
+    Description: Regional AWS-managed CloudFront origin-facing prefix list ID.
+  OriginVerifyToken:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    MaxLength: 256
+    Description: Random origin-only token sent by this CloudFront distribution and required by the ALB listener.
+  BedrockModelArn:
+    Type: String
+    Default: ""
+    Description: Optional exact Bedrock model or inference-profile ARN for the task role.
+  BedrockEnabled:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+  BedrockModelId:
+    Type: String
+    Default: ""
+  GeminiModelId:
+    Type: String
+    Default: gemini-2.5-flash
+  AzureOpenAiEndpoint:
+    Type: String
+    Default: ""
+  AzureOpenAiDeployment:
+    Type: String
+    Default: ""
+  AllowedHttpHosts:
+    Type: String
+    Default: ""
+    Description: Exact comma-separated workflow HTTP integration hostnames; keep empty until reviewed.
+  AppBaseUrl:
+    Type: String
+    Default: ""
+    Description: Set after confirming the CloudFront domain; needed for password recovery links.
+  OidcIssuerUrl:
+    Type: String
+    Default: ""
+  OidcClientId:
+    Type: String
+    Default: ""
+  OidcRedirectUri:
+    Type: String
+    Default: ""
+  EmailFrom:
+    Type: String
+    Default: ""
+  AlarmEmail:
+    Type: String
+    Default: ""
+  DesiredCount:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    MaxValue: 10
+    Description: Keep at zero until the database app user is created and the migration task completes.
+
+Conditions:
+  HasBedrock: !And [!Equals [!Ref BedrockEnabled, "true"], !Not [!Equals [!Ref BedrockModelArn, ""]], !Not [!Equals [!Ref BedrockModelId, ""]]]
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
+  ServiceActive: !Not [!Equals [!Ref DesiredCount, 0]]
+
+Resources:
+  LoadBalancerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: CloudFront edge traffic only.
+      VpcId: { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-VpcId" } }
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourcePrefixListId: !Ref CloudFrontOriginPrefixListId
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 3000
+          ToPort: 3000
+          DestinationSecurityGroupId: !GetAtt AppSecurityGroup.GroupId
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: FlowForge tasks accept HTTP only from the load balancer.
+      VpcId: { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-VpcId" } }
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+  AppIngressFromLoadBalancer:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !GetAtt AppSecurityGroup.GroupId
+      IpProtocol: tcp
+      FromPort: 3000
+      ToPort: 3000
+      SourceSecurityGroupId: !GetAtt LoadBalancerSecurityGroup.GroupId
+  DatabaseIngressFromApp:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-DatabaseSecurityGroupId" } }
+      IpProtocol: tcp
+      FromPort: 3306
+      ToPort: 3306
+      SourceSecurityGroupId: !GetAtt AppSecurityGroup.GroupId
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterSettings: [{ Name: containerInsights, Value: enabled }]
+      CapacityProviders: [FARGATE, FARGATE_SPOT]
+      DefaultCapacityProviderStrategy: [{ CapacityProvider: FARGATE, Weight: 1, Base: 1 }]
+  AppLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/flowforge/${AWS::StackName}/app"
+      RetentionInDays: 30
+      Tags: [{ Key: Service, Value: flowforge }]
+  TaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy]
+      Policies:
+        - PolicyName: ReadOnlyFlowForgeTaskSecrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [secretsmanager:GetSecretValue]
+                Resource: [!Ref DatabaseAppSecretArn, !Ref ApplicationSecretArn]
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: sts:AssumeRole }]
+  BedrockInvokePolicy:
+    Type: AWS::IAM::Policy
+    Condition: HasBedrock
+    Properties:
+      PolicyName: FlowForgeBedrockInvokeSpecificModel
+      Roles: [!Ref TaskRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+            Resource: !Ref BedrockModelArn
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${AWS::StackName}-flowforge"
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: "1024"
+      Memory: "2048"
+      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt TaskExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: flowforge
+          Image: !Ref AppImageUri
+          Essential: true
+          PortMappings: [{ ContainerPort: 3000, Protocol: tcp }]
+          Environment:
+            - { Name: NODE_ENV, Value: production }
+            - { Name: PORT, Value: "3000" }
+            - { Name: DATABASE_HOST, Value: { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-DatabaseEndpoint" } } }
+            - { Name: DATABASE_PORT, Value: { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-DatabasePort" } } }
+            - { Name: DATABASE_NAME, Value: { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-DatabaseName" } } }
+            - { Name: DATABASE_SSL, Value: "true" }
+            - { Name: FLOWFORGE_EXECUTION_WORKER, Value: "true" }
+            - { Name: FLOWFORGE_TRIGGER_SCHEDULER, Value: "true" }
+            - { Name: FLOWFORGE_BEDROCK_ENABLED, Value: !If [HasBedrock, "true", "false"] }
+            - { Name: FLOWFORGE_BEDROCK_MODEL, Value: !Ref BedrockModelId }
+            - { Name: FLOWFORGE_GEMINI_MODEL, Value: !Ref GeminiModelId }
+            - { Name: FLOWFORGE_PROVIDER_FALLBACK, Value: "false" }
+            - { Name: FLOWFORGE_HTTP_ALLOWED_HOSTS, Value: !Ref AllowedHttpHosts }
+            - { Name: AZURE_OPENAI_ENDPOINT, Value: !Ref AzureOpenAiEndpoint }
+            - { Name: AZURE_OPENAI_DEPLOYMENT, Value: !Ref AzureOpenAiDeployment }
+            - { Name: OIDC_ISSUER_URL, Value: !Ref OidcIssuerUrl }
+            - { Name: OIDC_CLIENT_ID, Value: !Ref OidcClientId }
+            - { Name: OIDC_REDIRECT_URI, Value: !Ref OidcRedirectUri }
+            - { Name: EMAIL_PROVIDER, Value: sendgrid }
+            - { Name: EMAIL_FROM, Value: !Ref EmailFrom }
+            - { Name: APP_BASE_URL, Value: !Ref AppBaseUrl }
+            - { Name: AWS_REGION, Value: !Ref AWS::Region }
+          Secrets:
+            - { Name: DATABASE_USER, ValueFrom: !Sub "${DatabaseAppSecretArn}:username::" }
+            - { Name: DATABASE_PASSWORD, ValueFrom: !Sub "${DatabaseAppSecretArn}:password::" }
+            - { Name: JWT_SECRET, ValueFrom: !Sub "${ApplicationSecretArn}:jwt_secret::" }
+            - { Name: MFA_ENCRYPTION_KEY, ValueFrom: !Sub "${ApplicationSecretArn}:mfa_encryption_key::" }
+            - { Name: FLOWFORGE_METRICS_TOKEN, ValueFrom: !Sub "${ApplicationSecretArn}:metrics_token::" }
+            - { Name: OPENAI_API_KEY, ValueFrom: !Sub "${ApplicationSecretArn}:openai_api_key::" }
+            - { Name: ANTHROPIC_API_KEY, ValueFrom: !Sub "${ApplicationSecretArn}:anthropic_api_key::" }
+            - { Name: GOOGLE_API_KEY, ValueFrom: !Sub "${ApplicationSecretArn}:google_api_key::" }
+            - { Name: AZURE_OPENAI_API_KEY, ValueFrom: !Sub "${ApplicationSecretArn}:azure_openai_api_key::" }
+            - { Name: SENDGRID_API_KEY, ValueFrom: !Sub "${ApplicationSecretArn}:sendgrid_api_key::" }
+            - { Name: OIDC_CLIENT_SECRET, ValueFrom: !Sub "${ApplicationSecretArn}:oidc_client_secret::" }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref AppLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: app
+          HealthCheck:
+            Command: [CMD-SHELL, "node -e \"fetch('http://127.0.0.1:3000/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+            Interval: 30
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 90
+
+  MigrationTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${AWS::StackName}-migrate"
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: "512"
+      Memory: "1024"
+      ExecutionRoleArn: !GetAtt TaskExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: migrate
+          Image: !Ref AppImageUri
+          Essential: true
+          Command: [pnpm, db:migrate]
+          Environment:
+            - { Name: NODE_ENV, Value: production }
+            - { Name: DATABASE_HOST, Value: { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-DatabaseEndpoint" } } }
+            - { Name: DATABASE_PORT, Value: { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-DatabasePort" } } }
+            - { Name: DATABASE_NAME, Value: { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-DatabaseName" } } }
+            - { Name: DATABASE_SSL, Value: "true" }
+            - { Name: AWS_REGION, Value: !Ref AWS::Region }
+          Secrets:
+            - { Name: DATABASE_USER, ValueFrom: !Sub "${DatabaseAppSecretArn}:username::" }
+            - { Name: DATABASE_PASSWORD, ValueFrom: !Sub "${DatabaseAppSecretArn}:password::" }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref AppLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: migration
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internet-facing
+      Type: application
+      Subnets: { Fn::Split: [",", { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-PublicSubnetIds" } }] }
+      SecurityGroups: [!GetAtt LoadBalancerSecurityGroup.GroupId]
+      LoadBalancerAttributes:
+        - { Key: deletion_protection.enabled, Value: "true" }
+        - { Key: idle_timeout.timeout_seconds, Value: "120" }
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-VpcId" } }
+      TargetType: ip
+      Port: 3000
+      Protocol: HTTP
+      HealthCheckPath: /ready
+      Matcher: { HttpCode: "200" }
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      HealthCheckIntervalSeconds: 20
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: fixed-response
+          FixedResponseConfig: { StatusCode: "403", ContentType: text/plain, MessageBody: Forbidden }
+  CloudFrontOriginListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref HttpListener
+      Priority: 1
+      Conditions:
+        - Field: http-header
+          HttpHeaderConfig:
+            HttpHeaderName: X-FlowForge-Origin-Token
+            Values: [!Ref OriginVerifyToken]
+      Actions: [{ Type: forward, TargetGroupArn: !Ref TargetGroup }]
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: HttpListener
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref TaskDefinition
+      DesiredCount: !Ref DesiredCount
+      LaunchType: FARGATE
+      EnableExecuteCommand: false
+      DeploymentConfiguration: { MinimumHealthyPercent: 50, MaximumPercent: 200 }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          SecurityGroups: [!GetAtt AppSecurityGroup.GroupId]
+          Subnets: { Fn::Split: [",", { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-AppSubnetIds" } }] }
+      LoadBalancers: [{ ContainerName: flowforge, ContainerPort: 3000, TargetGroupArn: !Ref TargetGroup }]
+  ServiceScalableTarget:
+    Type: AWS::ApplicationAutoScaling::ScalableTarget
+    Condition: ServiceActive
+    Properties:
+      MaxCapacity: 10
+      MinCapacity: 2
+      ResourceId: !Sub "service/${Cluster}/${Service.Name}"
+      ScalableDimension: ecs:service:DesiredCount
+      ServiceNamespace: ecs
+  ServiceCpuScalingPolicy:
+    Type: AWS::ApplicationAutoScaling::ScalingPolicy
+    Condition: ServiceActive
+    Properties:
+      PolicyName: FlowForgeCpuTargetTracking
+      PolicyType: TargetTrackingScaling
+      ScalingTargetId: !Ref ServiceScalableTarget
+      TargetTrackingScalingPolicyConfiguration:
+        TargetValue: 60
+        ScaleInCooldown: 300
+        ScaleOutCooldown: 60
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ECSServiceAverageCPUUtilization
+
+  CloudFrontDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: FlowForge production edge; viewer HTTPS uses the CloudFront default certificate.
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: FlowForgeApplicationOrigin
+            DomainName: !GetAtt LoadBalancer.DNSName
+            CustomOriginConfig:
+              HTTPPort: 80
+              HTTPSPort: 443
+              OriginProtocolPolicy: http-only
+              OriginReadTimeout: 120
+              OriginKeepaliveTimeout: 60
+            OriginCustomHeaders:
+              - HeaderName: X-FlowForge-Origin-Token
+                HeaderValue: !Ref OriginVerifyToken
+        DefaultCacheBehavior:
+          TargetOriginId: FlowForgeApplicationOrigin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+          MinimumProtocolVersion: TLSv1.2_2021
+        Restrictions:
+          GeoRestriction: { RestrictionType: none }
+        IPV6Enabled: true
+
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties: { DisplayName: FlowForge production alarms }
+  AlarmSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+      TopicArn: !Ref AlarmTopic
+  HighTarget5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: FlowForge ALB target 5xx responses exceed the error budget threshold.
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - { Name: LoadBalancer, Value: !GetAtt LoadBalancer.LoadBalancerFullName }
+        - { Name: TargetGroup, Value: !GetAtt TargetGroup.TargetGroupFullName }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 20
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+  HighCpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: FlowForge ECS service average CPU is high for ten minutes.
+      Namespace: AWS/ECS
+      MetricName: CPUUtilization
+      Dimensions:
+        - { Name: ClusterName, Value: !Ref Cluster }
+        - { Name: ServiceName, Value: !GetAtt Service.Name }
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+  LowDatabaseStorageAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: FlowForge RDS free storage is below 5 GiB.
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions:
+        - { Name: DBInstanceIdentifier, Value: { Fn::ImportValue: { Fn::Sub: "${FoundationStackName}-DatabaseInstanceIdentifier" } } }
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 5368709120
+      ComparisonOperator: LessThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+Outputs:
+  CloudFrontUrl: { Value: !Sub "https://${CloudFrontDistribution.DomainName}" }
+  CloudFrontDistributionId: { Value: !Ref CloudFrontDistribution }
+  ApplicationLoadBalancerDns: { Value: !GetAtt LoadBalancer.DNSName }
+  EcsClusterName: { Value: !Ref Cluster }
+  EcsServiceName: { Value: !GetAtt Service.Name }
+  AppTaskDefinitionArn: { Value: !Ref TaskDefinition }
+  MigrationTaskDefinitionArn: { Value: !Ref MigrationTaskDefinition }
+  AppSecurityGroupId: { Value: !GetAtt AppSecurityGroup.GroupId }
+  AlarmTopicArn: { Value: !Ref AlarmTopic }

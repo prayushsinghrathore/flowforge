@@ -1,6 +1,6 @@
 # FlowForge phasewise production roadmap
 
-Audit date: 2026-10-21
+Audit date: 2026-12-07
 
 This roadmap is approval-gated. Complete one phase, report its expected outcomes and evidence, then wait for the owner to approve the next phase before starting it. A phase may identify external account or domain inputs, but must not claim those services are live until they have been provisioned and verified.
 
@@ -18,7 +18,11 @@ This roadmap is approval-gated. Complete one phase, report its expected outcomes
 
 ## Approval boundary
 
-Only Phase 1 is active. After its audit is delivered, pause for explicit owner approval before beginning Phase 2. Continue the same approval gate after every later phase.
+Phase 2 is active following the owner's approval on 2026-10-21. Complete its cloud-foundation audit, then pause for explicit owner approval before beginning Phase 3. Continue the same approval gate after every later phase.
+
+## Phase 2 status — cloud foundation
+
+The approved target is the owner's preferred AWS account in `ap-south-1` (Mumbai), using ECS/Fargate, private Multi-AZ RDS MySQL, CloudFront's default `cloudfront.net` hostname, and Secrets Manager. The owner approved the resilient recurring-cost profile and authorized this account for deployment. On 2026-10-22, the existing AWS Support case for account verification was still `Work in progress`; CloudShell had previously reported verification pending. There is no AWS CLI, Terraform/OpenTofu executable, AWS config profile, or AWS environment credentials in the local environment, so there is no usable deployment identity. No cloud resource has been created. Do not bypass AWS account verification or accept a plan/support upgrade on the owner's behalf. Once AWS activates the account, verify the caller identity in the same account, establish an approved deployment shell/profile, then provision. CloudFront viewer HTTPS can use its default hostname; HTTPS from CloudFront to the ALB remains domain-dependent and is not represented as complete.
 
 ## Phase 1 audit — deployment baseline
 
@@ -64,4 +68,49 @@ Only Phase 1 is active. After its audit is delivered, pause for explicit owner a
 
 **Not included in Phase 1:** this is a local Docker verification, not a cloud production deployment. AWS accounts/network/runtime, managed cloud MySQL, DNS/HTTPS/CDN, production secrets, backups, identity-provider setup, live AI/email/billing credentials, external security validation, and launch operations remain in their later approval-gated phases. No production credentials or external services were provisioned here.
 
-Phase 1 is complete. Phase 2 remains paused until the owner explicitly approves it.
+Phase 1 is complete. Phase 2 was approved by the owner, but cloud provisioning remains blocked until an authorized AWS deployment identity/account verification is available.
+
+## Current implementation audit — 2026-10-22
+
+The owner asked to finish the application work for editor/UI, persistence, runtime/retries, authentication and recovery, providers/triggers, monitoring/security, and cloud deployment. These percentages estimate code-path completion for those areas, not production uptime, security certification, or customer readiness.
+
+| Area | Code-path completion | Code-path remaining | Evidence / remaining work |
+| --- | ---: | ---: | --- |
+| Workflow editor and UI | 94% | 6% | Visual workflow editor, validate/plan/dry-run/queue controls, and trigger panel are implemented. Remaining: browser/device accessibility acceptance and polish against customer usage. |
+| Workflow persistence | 95% | 5% | Workflow and execution repositories support durable database storage; local no-DB mode uses a shared process runtime. Remaining: apply and verify migrations against the real managed database; local memory is intentionally ephemeral. |
+| Durable execution and triggers | 94% | 6% | Worker, lease heartbeats/recovery, retry backoff/state transition, webhook and interval scheduler are implemented; local mode now runs through one shared queue. Remaining: multiprocess/production DB failover and load verification. |
+| Authentication, MFA, SSO, recovery | 82% | 18% | Password login, MFA, OIDC routes, hashed one-time 30-minute password reset tokens, session revocation, and SendGrid delivery adapter are implemented. Remaining: configure/verify the production identity tenant, MFA encryption secret and verified email sender; test real delivery and recovery. |
+| AI providers and workflow triggers | 90% | 10% | OpenAI, Anthropic, Gemini, Azure OpenAI, and Bedrock adapters, server-side credential resolution, provider policy/usage controls, configurable provider failover, signed webhooks, and scheduled triggers are implemented. Remaining: live credentials/provider smoke tests, pricing configuration for Gemini/Azure/Bedrock, and customer-specific connectors beyond generic HTTP. Ollama remains disabled. |
+| Monitoring and security | 75% | 25% | Readiness, authenticated JSON/Prometheus metrics, bounded route cardinality, CodeQL, Dependabot, clean production package audit, ECR scan-on-push, CloudWatch alarm definitions, production HTTP host allow-listing, private-address blocking, credential references, redirect blocking, and query-secret redaction are implemented. Remaining: deployed alerts/dashboards, image-scan results, restore/load tests, DNS rebinding controls, and authorized external assessment. |
+| Cloud deployment | 65% | 35% | Validated CloudFormation templates now define the resilient AWS foundation and app stacks, RDS TLS, ECS secrets injection, least-privilege roles, CloudFront, alarms, and scaling; the AWS deployment runbook documents the rollout. No AWS resources were provisioned. Remaining: account verification/deployment identity, stack deployment, app DB user and secrets, migrations, DNS/custom-domain HTTPS, backups and live readiness verification. |
+| Billing and broader permissions | Deferred | Deferred | Explicitly outside this request; revisit after the current work, as requested. |
+
+### Implemented in this pass
+
+- Unified the local execution routes, trigger service, worker and scheduler on a process-wide runtime; local queued runs now have a worker and scheduled triggers can dispatch locally.
+- Made in-memory queue claims respect `runAfter`, added lease-expiry recovery, and fixed retry executions returning to a queued state after backoff.
+- Added a database-backed, hashed password-reset token table and migration; reset tokens expire after 30 minutes, are one-use, and all existing sessions are revoked on a successful password change.
+- Added a SendGrid email adapter, explicit production configuration requirements, and a reset-password page. Local development receives a preview link; production UI does not advertise recovery until email delivery is configured.
+- Added workflow-editor controls to create, list, enable/disable, and delete schedule/webhook triggers. Webhook secrets are displayed only at creation and only their hashes are persisted.
+- Protected production metrics with a constant-time bearer-token check and bounded route cardinality; wired production Compose environment inputs for metrics, email and AI provider configuration.
+- Verification: TypeScript check, frontend and backend production builds, Drizzle migration consistency check, production Compose syntax check, and the CI suite passed (37 test files / 115 tests), including auth recovery, email delivery, metrics access, retries, worker behavior, route isolation and triggers. This test run required localhost access for its temporary HTTP servers; running without that permission caused route-test timeouts.
+
+### Production boundary
+
+Code being present does not make external systems live. The password reset migration has not been applied to a production MySQL instance; SendGrid, AI-provider credentials, OIDC, AWS Secrets Manager, AWS hosting, DNS, backups, hosted alerts, billing, and external security testing are not connected or verified here. On 2026-10-22, the existing local Docker stack was healthy, `/ready` reported the database reachable, and `pnpm db:check` passed both in the local workspace and in the running app container. This confirms the existing local stack only; it is not a rebuild of the latest workspace changes or a production deployment. Do not describe the project as production-ready until the external setup and acceptance evidence in Phases 2–7 are complete.
+
+## Provider, security, and deployment progress — 2026-12-07
+
+- Added Gemini and Azure OpenAI OpenAI-compatible chat, streaming, and structured-output adapters, plus Amazon Bedrock Converse/ConverseStream using the AWS SDK credential chain. Bedrock can use an ECS task role and does not require static AWS keys. Provider credentials are read server-side and never returned in adapter metadata.
+- Generalized explicitly enabled failover so a workspace may choose a different registered provider/model; transient failures only trigger it when the fallback is enabled and governance reports it ready. Failed and fallback usage records use actual provider/model IDs.
+- Cost estimates for Gemini and Azure are marked unavailable until pricing is configured. Monthly cost quotas are rejected for those models rather than silently treating them as free; daily token quotas remain available.
+- Hardened live HTTP workflow calls: production requires an exact hostname allow-list; private, loopback, and link-local targets are rejected; credential-bearing headers require an approved reference; redirects are blocked; query values with secret-like names are redacted from results.
+- Added a token-protected Prometheus endpoint, CodeQL scanning, Dependabot, production dependency audit in CI, and ECR scan-on-push infrastructure.
+- Added two CloudFormation templates for the approved Mumbai resilient deployment: private Multi-AZ RDS with TLS required, ECR, two-AZ private Fargate, Secrets Manager field injection, IAM task roles, CloudFront, CloudWatch alarms, and post-migration service scaling. `cfn-lint` passes both templates.
+- Closed the CloudFront origin bypass path: the ALB listener now returns `403` unless the request carries a per-deployment token injected by this CloudFront distribution. The value is a `NoEcho` stack parameter; the runbook covers generation and rotation.
+- Added a restrictive network ACL to the private app subnets: application egress is limited to DNS, MySQL in the RDS subnets, ALB return traffic, the ECS task-credential endpoint, and HTTPS; other private, loopback, link-local, carrier NAT, and special-use IPv4 ranges are denied. This adds a network-level SSRF boundary beneath hostname checks and the reviewed destination allow-list.
+- Added a dedicated CI job to lint both AWS templates with a pinned `cfn-lint` package; Dependabot checks its updates weekly. Installed the same pinned linter into a temporary directory and verified that it passes both templates, including the origin-token listener and app subnet ACL. AWS deployment and deployed connectivity smoke tests remain outstanding.
+- Added verified-TLS database URL composition for ECS-injected user/password fields; app and migration tasks can consume the least-privilege database-user secret without using the RDS master user.
+- Updated production dependencies to patched versions. `pnpm audit --prod --audit-level low` reports no known advisories.
+- Current code verification before the final infrastructure changes: TypeScript typecheck, production frontend/backend build, and CI suite (39 files / 122 tests) passed. After the latest infrastructure changes, `cfn-lint` 1.61.0 passes both AWS templates, YAML parsing and `git diff --check` pass, and the ACL rule numbers are unique. Live provider calls, hosted monitoring, AWS resource deployment, database restore, load, and external security validation remain unverified.
+- AWS access check: AWS CLI, shared credential/config files, and AWS credential environment variables are absent. The available browser is at AWS sign-in and requires the account owner to authenticate. No AWS resources have been created. The prior support-case status is stale and must be checked after sign-in.
