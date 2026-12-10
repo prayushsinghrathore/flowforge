@@ -23,7 +23,7 @@ describe("Phase 5C provider routes", () => {
     expect((await request(app, "GET", "/api/v1/ai-providers/registry", undefined, "viewer")).body.providers).toEqual(expect.arrayContaining([expect.objectContaining({ id: "openai", secretRequired: true })]));
     expect((await request(app, "PUT", `${root}/settings`, mockPolicy, "editor")).status).toBe(403);
     expect((await request(app, "GET", `${root}/settings`, undefined, "viewer", "other-workspace")).status).toBe(403);
-    expect((await request(app, "PUT", `${root}/settings`, { ...mockPolicy, defaultProvider: "openai", defaultModel: "gpt-5.6-luna" })).body).toMatchObject({ error: { code: "AI_PROVIDER_SETTINGS_VALIDATION_ERROR", issues: expect.arrayContaining(["A workspace-approved credential reference is required for the selected provider"]) } });
+    expect((await request(app, "PUT", `${root}/settings`, { ...mockPolicy, defaultProvider: "openai", defaultModel: "gpt-6-luna" })).body).toMatchObject({ error: { code: "AI_PROVIDER_SETTINGS_VALIDATION_ERROR", issues: expect.arrayContaining(["A workspace-approved credential reference is required for the selected provider"]) } });
     const saved = await request(app, "PUT", `${root}/settings`, mockPolicy);
     expect(saved).toMatchObject({ status: 200, body: { settings: { defaultProvider: "mock", defaultModel: "mock-deterministic-v1" } } });
     expect(events[0]).toMatchObject({ action: "ai_provider_settings.updated", metadata: { defaultProvider: "mock", defaultModel: "mock-deterministic-v1", configuredCredentialReference: false } });

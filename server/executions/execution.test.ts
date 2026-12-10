@@ -8,7 +8,7 @@ import type { WorkflowRepository } from "../workflows/repository";
 import { WorkflowService } from "../workflows/service";
 import { AiProviderUsageService } from "../ai-providers/service";
 import type { AiProviderUsageRepository } from "../ai-providers/repository";
-import { ANTHROPIC_FALLBACK_ENABLED, ANTHROPIC_HAIKU_4_5_MODEL } from "../ai-runtime/providerRegistry";
+import { ANTHROPIC_FALLBACK_ENABLED, ANTHROPIC_HAIKU_5_5_MODEL } from "../ai-runtime/providerRegistry";
 
 const workspaceId = "workspace-test";
 
@@ -190,7 +190,7 @@ describe("Phase 3 dry run", () => {
 
   it("preflights workspace-managed LLM nodes against the provider registry and approved reference policy before running", async () => {
     const managed = workflow({ nodes: [{ id: "llm", type: "ai.llm", category: "ai", position: { x: 0, y: 0 }, configuration: { provider: "workspace", model: "mock-deterministic-v1", temperature: 0, maxTokens: 64, timeoutMs: 5000, systemPrompt: "Support", userPrompt: "Hello" } }], edges: [] });
-    const blockedSettings = { get: async () => ({ id: "policy", workspaceId, defaultProvider: "openai", defaultModel: "gpt-5.6-luna", temperature: 0, maxTokens: 256, executionTimeoutMs: 5000, dailyTokenQuota: 0, monthlyCostQuotaMicros: 0, createdAt: "", updatedAt: "" }) };
+    const blockedSettings = { get: async () => ({ id: "policy", workspaceId, defaultProvider: "openai", defaultModel: "gpt-6-luna", temperature: 0, maxTokens: 256, executionTimeoutMs: 5000, dailyTokenQuota: 0, monthlyCostQuotaMicros: 0, createdAt: "", updatedAt: "" }) };
     const service = new ExecutionService(new WorkflowService(memoryWorkflows(managed)), memoryExecutions(), undefined, blockedSettings as never);
     expect(await service.validate(workspaceId, "workflow-1")).toMatchObject({ valid: false, errors: [expect.objectContaining({ code: "AI_PROVIDER_CREDENTIAL_REFERENCE_REQUIRED", nodeId: "llm" })] });
   });
@@ -205,7 +205,7 @@ describe("Phase 3 dry run", () => {
 
   it("blocks the configured Anthropic fallback in OpenAI-only mode without reaching an Anthropic endpoint", async () => {
     const managed = workflow({ nodes: [{ id: "llm", type: "ai.llm", category: "ai", position: { x: 0, y: 0 }, configuration: { provider: "workspace", model: "ignored-by-workspace-policy", temperature: 0, maxTokens: 16, timeoutMs: 5000, systemPrompt: "Support", userPrompt: "Return a test result" } }], edges: [] });
-    const policy = { id: "policy", workspaceId, defaultProvider: "openai", defaultModel: "gpt-5.6-luna", fallbackProvider: "anthropic", fallbackModel: ANTHROPIC_HAIKU_4_5_MODEL, credentialReferenceId: "approved-reference", temperature: 0, maxTokens: 16, executionTimeoutMs: 5000, dailyTokenQuota: 0, monthlyCostQuotaMicros: 0, perMinuteRequestLimit: 0, createdAt: "", updatedAt: "" };
+    const policy = { id: "policy", workspaceId, defaultProvider: "openai", defaultModel: "gpt-6-luna", fallbackProvider: "anthropic", fallbackModel: ANTHROPIC_HAIKU_5_5_MODEL, credentialReferenceId: "approved-reference", temperature: 0, maxTokens: 16, executionTimeoutMs: 5000, dailyTokenQuota: 0, monthlyCostQuotaMicros: 0, perMinuteRequestLimit: 0, createdAt: "", updatedAt: "" };
     const records: unknown[] = [];
     const usage = new AiProviderUsageService({ record: async entry => { const stored = { ...entry, createdAt: new Date().toISOString() }; records.push(stored); return stored; }, list: async () => records } as AiProviderUsageRepository);
     const calls: { url: string; body: string }[] = [];

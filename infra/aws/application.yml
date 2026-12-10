@@ -34,15 +34,37 @@ Parameters:
   BedrockModelId:
     Type: String
     Default: ""
+  BedrockInputCostMicrosPerMillion:
+    Type: Number
+    Default: 0
+    MinValue: 0
+  BedrockOutputCostMicrosPerMillion:
+    Type: Number
+    Default: 0
+    MinValue: 0
   GeminiModelId:
     Type: String
-    Default: gemini-2.5-flash
+    Default: gemini-3.8-flash
+  OpenAiModelId:
+    Type: String
+    Default: gpt-6-luna
+  AnthropicModelId:
+    Type: String
+    Default: claude-haiku-5-5
   AzureOpenAiEndpoint:
     Type: String
     Default: ""
   AzureOpenAiDeployment:
     Type: String
     Default: ""
+  AzureOpenAiInputCostMicrosPerMillion:
+    Type: Number
+    Default: 0
+    MinValue: 0
+  AzureOpenAiOutputCostMicrosPerMillion:
+    Type: Number
+    Default: 0
+    MinValue: 0
   AllowedHttpHosts:
     Type: String
     Default: ""
@@ -192,11 +214,17 @@ Resources:
             - { Name: FLOWFORGE_TRIGGER_SCHEDULER, Value: "true" }
             - { Name: FLOWFORGE_BEDROCK_ENABLED, Value: !If [HasBedrock, "true", "false"] }
             - { Name: FLOWFORGE_BEDROCK_MODEL, Value: !Ref BedrockModelId }
+            - { Name: FLOWFORGE_BEDROCK_INPUT_COST_MICROS_PER_MILLION, Value: !Ref BedrockInputCostMicrosPerMillion }
+            - { Name: FLOWFORGE_BEDROCK_OUTPUT_COST_MICROS_PER_MILLION, Value: !Ref BedrockOutputCostMicrosPerMillion }
             - { Name: FLOWFORGE_GEMINI_MODEL, Value: !Ref GeminiModelId }
+            - { Name: FLOWFORGE_OPENAI_MODEL, Value: !Ref OpenAiModelId }
+            - { Name: FLOWFORGE_ANTHROPIC_MODEL, Value: !Ref AnthropicModelId }
             - { Name: FLOWFORGE_PROVIDER_FALLBACK, Value: "false" }
             - { Name: FLOWFORGE_HTTP_ALLOWED_HOSTS, Value: !Ref AllowedHttpHosts }
             - { Name: AZURE_OPENAI_ENDPOINT, Value: !Ref AzureOpenAiEndpoint }
             - { Name: AZURE_OPENAI_DEPLOYMENT, Value: !Ref AzureOpenAiDeployment }
+            - { Name: FLOWFORGE_AZURE_INPUT_COST_MICROS_PER_MILLION, Value: !Ref AzureOpenAiInputCostMicrosPerMillion }
+            - { Name: FLOWFORGE_AZURE_OUTPUT_COST_MICROS_PER_MILLION, Value: !Ref AzureOpenAiOutputCostMicrosPerMillion }
             - { Name: OIDC_ISSUER_URL, Value: !Ref OidcIssuerUrl }
             - { Name: OIDC_CLIENT_ID, Value: !Ref OidcClientId }
             - { Name: OIDC_REDIRECT_URI, Value: !Ref OidcRedirectUri }

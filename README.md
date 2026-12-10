@@ -319,11 +319,11 @@ This repository intentionally separates code completion from real customer launc
 | -------------------------- | --------------: | ---------------: | ------------------------------------------------------------ |
 | Application implementation |         **92%** |                — | Managed deployment and live environment verification         |
 | Database and deployment    |         **92%** |          **55%** | Provision MySQL, secrets, DNS, HTTPS, backups, and hosting   |
-| AI and providers           |         **88%** |          **60%** | Supply approved credentials and run live smoke tests         |
-| Workflow integrations      |         **90%** |          **75%** | Add customer-specific connectors and credentials             |
+| AI and providers           |         **95%** |          **60%** | Supply approved credentials, configure Azure/Bedrock prices, and run live smoke tests |
+| Workflow integrations      |         **92%** |          **75%** | Add customer-specific connectors and credentials             |
 | Authentication             |         **88%** |          **65%** | Configure production identity tenant and recovery email      |
 | UI and editor              |         **96%** |          **90%** | Accessibility review and target-device acceptance testing    |
-| Monitoring and security    |         **92%** |          **75%** | Hosted CI, alerts, restore test, scanning, external review   |
+| Monitoring and security    |         **85%** |          **75%** | Deployed dashboards/alerts, restore test, image scan review, external assessment |
 | Commercial readiness       |         **60%** |          **35%** | Billing, legal, email, support, plans, SLA, retention policy |
 
 <div align="center">

@@ -3,27 +3,27 @@ import { MockProvider } from "./mockProvider";
 import { AnthropicMessagesProvider, OpenAiCompatibleChatProvider, OpenAiResponsesProvider } from "./openAiProvider";
 import { calculateProviderUsage } from "./providerContracts";
 import { normalizeProviderError } from "./providerErrors";
-import { ANTHROPIC_FALLBACK_ENABLED, ANTHROPIC_HAIKU_4_5_MODEL, providerRegistry } from "./providerRegistry";
+import { ANTHROPIC_FALLBACK_ENABLED, ANTHROPIC_HAIKU_5_5_MODEL, providerRegistry } from "./providerRegistry";
 import { LocalSecretResolver } from "./secretResolver";
 import { RuntimeEventCollector } from "./events";
 
-const request = { model: "gpt-5.6-luna", systemPrompt: "System", userPrompt: "Hello provider", temperature: 0, maxTokens: 24, timeoutMs: 5000, dryRun: false, workspaceId: "workspace-1", credentialReferenceId: "opaque-reference" } as const;
+const request = { model: "gpt-6-luna", systemPrompt: "System", userPrompt: "Hello provider", temperature: 0, maxTokens: 24, timeoutMs: 5000, dryRun: false, workspaceId: "workspace-1", credentialReferenceId: "opaque-reference" } as const;
 function response(body: unknown, status = 200, stream?: ReadableStream<Uint8Array>) { return new Response(stream ?? JSON.stringify(body), { status, headers: { "content-type": "application/json" } }); }
 
 describe("Phase 5C provider registry and adapters", () => {
   it("advertises additive model capabilities and computes integer microdollar estimates", () => {
     const descriptor = providerRegistry.descriptor("openai");
-    expect(descriptor).toMatchObject({ activation: "backend_credential_required", secretRequired: true }); expect(descriptor?.models[0]).toMatchObject({ id: "gpt-5.6-luna", capabilities: expect.arrayContaining(["streaming", "structured_output"]) });
-    const model = providerRegistry.model("openai", "gpt-5.6-luna")!;
+    expect(descriptor).toMatchObject({ activation: "backend_credential_required", secretRequired: true }); expect(descriptor?.models[0]).toMatchObject({ id: "gpt-6-luna", capabilities: expect.arrayContaining(["streaming", "structured_output"]) });
+    const model = providerRegistry.model("openai", "gpt-6-luna")!;
     const mock = new MockProvider(); const usage = calculateProviderUsage(mock, { ...request, model: "mock-deterministic-v1", dryRun: true }, model);
     expect(usage).toMatchObject({ promptTokens: expect.any(Number), completionTokens: expect.any(Number), totalTokens: expect.any(Number), estimatedCostMicros: expect.any(Number) });
-    expect(providerRegistry.supports({ providerId: "openai", modelId: "gpt-5.6-luna" }, "streaming")).toBe(true);
-    expect(providerRegistry.validate({ providerId: "openai", modelId: "gpt-5.6-luna" }, ["streaming", "structured_output"])).toEqual([]);
+    expect(providerRegistry.supports({ providerId: "openai", modelId: "gpt-6-luna" }, "streaming")).toBe(true);
+    expect(providerRegistry.validate({ providerId: "openai", modelId: "gpt-6-luna" }, ["streaming", "structured_output"])).toEqual([]);
     expect(providerRegistry.validate({ providerId: "openai", modelId: "missing" })).toEqual([expect.objectContaining({ code: "AI_PROVIDER_MODEL_UNKNOWN" })]);
     expect(providerRegistry.validate({ providerId: "missing", modelId: "missing" })).toEqual([expect.objectContaining({ code: "AI_PROVIDER_UNKNOWN" })]);
     expect(ANTHROPIC_FALLBACK_ENABLED).toBe(false);
     expect(providerRegistry.descriptor("anthropic")).toMatchObject({ enabled: false, activation: "disabled", secretRequired: true });
-    expect(providerRegistry.validate({ providerId: "anthropic", modelId: ANTHROPIC_HAIKU_4_5_MODEL }, ["streaming", "structured_output"])).toEqual([expect.objectContaining({ code: "AI_PROVIDER_DISABLED" })]);
+    expect(providerRegistry.validate({ providerId: "anthropic", modelId: ANTHROPIC_HAIKU_5_5_MODEL }, ["streaming", "structured_output"])).toEqual([expect.objectContaining({ code: "AI_PROVIDER_DISABLED" })]);
     expect(providerRegistry.list().filter(provider => provider.activation === "disabled").map(provider => provider.id)).toEqual(expect.arrayContaining(["anthropic", "gemini", "bedrock", "azure-openai", "ollama"]));
     expect(providerRegistry.create("anthropic")).toBeUndefined();
     expect(providerRegistry.create("ollama")).toBeUndefined();
@@ -61,21 +61,21 @@ describe("Phase 5C provider registry and adapters", () => {
   it("uses only the official Anthropic Messages API with server-only credentials and normalized failures", async () => {
     expect(() => new AnthropicMessagesProvider({ resolve: async () => "server-only-key" }, "https://untrusted.example/v1")).toThrow(/outbound policy/i);
     let captured: RequestInit | undefined; const provider = new AnthropicMessagesProvider({ resolve: async () => "server-only-key" }, "https://api.anthropic.com/v1", (async (_url, init) => { captured = init; return response({ content: [{ type: "text", text: "Fallback reply" }], usage: { input_tokens: 3, output_tokens: 2 } }); }) as typeof fetch);
-    const result = await provider.execute({ ...request, model: ANTHROPIC_HAIKU_4_5_MODEL });
+    const result = await provider.execute({ ...request, model: ANTHROPIC_HAIKU_5_5_MODEL });
     expect(result).toMatchObject({ completion: "Fallback reply", estimatedInputTokens: 3, estimatedOutputTokens: 2 });
     expect(result.metadata).toMatchObject({ requestRedacted: true, responseRedacted: true, outboundPolicy: "official-anthropic-https" });
-    expect(captured?.headers).toMatchObject({ "x-api-key": "server-only-key", "anthropic-version": "2023-06-01" }); expect(JSON.parse(String(captured?.body))).toMatchObject({ model: ANTHROPIC_HAIKU_4_5_MODEL, stream: false, messages: [{ role: "user", content: "Hello provider" }] });
+    expect(captured?.headers).toMatchObject({ "x-api-key": "server-only-key", "anthropic-version": "2023-06-01" }); expect(JSON.parse(String(captured?.body))).toMatchObject({ model: ANTHROPIC_HAIKU_5_5_MODEL, stream: false, messages: [{ role: "user", content: "Hello provider" }] });
     const failed = new AnthropicMessagesProvider({ resolve: async () => "server-only-key" }, "https://api.anthropic.com/v1", (async () => response({ error: { message: "Rate limited", type: "rate_limit_error" } }, 429)) as typeof fetch);
-    await expect(failed.execute({ ...request, model: ANTHROPIC_HAIKU_4_5_MODEL })).rejects.toMatchObject({ code: "AI_PROVIDER_RATE_LIMIT", retryable: true });
+    await expect(failed.execute({ ...request, model: ANTHROPIC_HAIKU_5_5_MODEL })).rejects.toMatchObject({ code: "AI_PROVIDER_RATE_LIMIT", retryable: true });
   });
 
   it("calls Gemini and Azure OpenAI through their official compatible endpoints with server-only keys", async () => {
     let geminiUrl = ""; let geminiInit: RequestInit | undefined;
     const gemini = new OpenAiCompatibleChatProvider("gemini", { resolve: async () => "google-server-key" }, undefined, (async (url, init) => { geminiUrl = String(url); geminiInit = init; return response({ choices: [{ message: { content: "Gemini reply" } }], usage: { prompt_tokens: 5, completion_tokens: 2 } }); }) as typeof fetch);
-    const geminiResult = await gemini.execute({ ...request, model: "gemini-2.5-flash", responseSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] } });
+    const geminiResult = await gemini.execute({ ...request, model: "gemini-3.8-flash", responseSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] } });
     expect(geminiUrl).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
     expect((geminiInit?.headers as Record<string, string>).authorization).toBe("Bearer google-server-key");
-    expect(JSON.parse(String(geminiInit?.body))).toMatchObject({ model: "gemini-2.5-flash", response_format: { type: "json_schema" } });
+    expect(JSON.parse(String(geminiInit?.body))).toMatchObject({ model: "gemini-3.8-flash", response_format: { type: "json_schema" } });
     expect(geminiResult).toMatchObject({ completion: "Gemini reply", estimatedInputTokens: 5, estimatedOutputTokens: 2 });
     expect(JSON.stringify(geminiResult)).not.toContain("google-server-key");
 
