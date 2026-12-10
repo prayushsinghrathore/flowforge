@@ -9,6 +9,17 @@ let totalRequests = 0;
 let failedRequests = 0;
 let inFlightRequests = 0;
 let totalDurationMs = 0;
+const providerRequests = new Map<string, number>();
+const providerFailures = new Map<string, number>();
+let providerDurationMs = 0;
+const providerIds = new Set(["openai", "anthropic", "gemini", "azure-openai", "bedrock", "ollama", "mock"]);
+
+export function recordProviderMetric(providerId: string, status: "succeeded" | "failed", durationMs: number) {
+  const provider = providerIds.has(providerId) ? providerId : "other";
+  providerRequests.set(provider, (providerRequests.get(provider) ?? 0) + 1);
+  if (status === "failed") providerFailures.set(provider, (providerFailures.get(provider) ?? 0) + 1);
+  providerDurationMs += Math.max(0, Math.trunc(durationMs));
+}
 
 const methodOf = (method: string): Method => ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"].includes(method) ? method as Method : "OTHER";
 
@@ -43,7 +54,7 @@ function metricsAuthorized(request: Parameters<RequestHandler>[0], response: Par
 
 export const prometheusMetricsHandler: RequestHandler = (request, response) => {
   if (!metricsAuthorized(request, response)) return;
-  const lines = ["# HELP flowforge_http_requests_total Total HTTP requests since process start.", "# TYPE flowforge_http_requests_total counter", `flowforge_http_requests_total ${totalRequests}`, "# HELP flowforge_http_failures_total Total HTTP responses with 5xx status.", "# TYPE flowforge_http_failures_total counter", `flowforge_http_failures_total ${failedRequests}`, "# HELP flowforge_http_in_flight Current requests being processed.", "# TYPE flowforge_http_in_flight gauge", `flowforge_http_in_flight ${inFlightRequests}`, "# HELP flowforge_http_request_duration_ms_total Total HTTP request duration in milliseconds.", "# TYPE flowforge_http_request_duration_ms_total counter", `flowforge_http_request_duration_ms_total ${totalDurationMs}`];
+  const lines = ["# HELP flowforge_http_requests_total Total HTTP requests since process start.", "# TYPE flowforge_http_requests_total counter", `flowforge_http_requests_total ${totalRequests}`, "# HELP flowforge_http_failures_total Total HTTP responses with 5xx status.", "# TYPE flowforge_http_failures_total counter", `flowforge_http_failures_total ${failedRequests}`, "# HELP flowforge_http_in_flight Current requests being processed.", "# TYPE flowforge_http_in_flight gauge", `flowforge_http_in_flight ${inFlightRequests}`, "# HELP flowforge_http_request_duration_ms_total Total HTTP request duration in milliseconds.", "# TYPE flowforge_http_request_duration_ms_total counter", `flowforge_http_request_duration_ms_total ${totalDurationMs}`, "# HELP flowforge_ai_provider_requests_total AI provider requests by bounded provider and outcome.", "# TYPE flowforge_ai_provider_requests_total counter", "# HELP flowforge_ai_provider_failures_total Failed AI provider requests by bounded provider.", "# TYPE flowforge_ai_provider_failures_total counter", ...Array.from(providerRequests.entries()).flatMap(([provider, count]) => [`flowforge_ai_provider_requests_total{provider=\"${provider}\"} ${count}`, ...(providerFailures.has(provider) ? [`flowforge_ai_provider_failures_total{provider=\"${provider}\"} ${providerFailures.get(provider)}`] : [])]), "# HELP flowforge_ai_provider_duration_ms_total Total AI provider duration in milliseconds.", "# TYPE flowforge_ai_provider_duration_ms_total counter", `flowforge_ai_provider_duration_ms_total ${providerDurationMs}`];
   response.type("text/plain; version=0.0.4; charset=utf-8").status(200).send(`${lines.join("\n")}\n`);
 };
 

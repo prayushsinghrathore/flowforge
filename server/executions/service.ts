@@ -11,6 +11,7 @@ import { type ExecutionRepository, executionRepository } from "./repository";
 import { WorkflowService } from "../workflows/service";
 import { CredentialReferenceService } from "../credentials/service";
 import { AiProviderSettingsService, AiProviderUsageService } from "../ai-providers/service";
+import { recordProviderMetric } from "../foundation/observability";
 import { PROVIDER_FALLBACK_ENABLED, providerRegistry } from "../ai-runtime/providerRegistry";
 import type { ProviderCapability } from "../ai-runtime/providerContracts";
 
@@ -91,8 +92,10 @@ export class ExecutionService {
             const runtimeInput = () => ({ executionId: execution.id, workflowId: workflow.id, workspaceId, dryRun, variables: runtimeVariables, memory: runtimeMemory, node, sequence: planned.sequence, ...(providerSelection ? { providerSelection } : {}), events: runtimeEvents });
             let result: any;
             let usedFallback = false;
-            try { result = await (dryRun ? runtime.dryRun.bind(runtime) : runtime.execute.bind(runtime))(runtimeInput()); }
+            const providerCallStartedAt = Date.now();
+            try { result = await (dryRun ? runtime.dryRun.bind(runtime) : runtime.execute.bind(runtime))(runtimeInput()); if (!dryRun && node.type === "ai.llm") recordProviderMetric(providerSelection?.providerId ?? "other", "succeeded", result.metadata.simulatedLatencyMs ?? Date.now() - providerCallStartedAt); }
             catch (sourceError) {
+              if (!dryRun && node.type === "ai.llm") recordProviderMetric(providerSelection?.providerId ?? "other", "failed", Date.now() - providerCallStartedAt);
               const sourceCode = (sourceError as { code?: string } | undefined)?.code;
               const transient = new Set(["AI_PROVIDER_RATE_LIMIT", "AI_PROVIDER_TIMEOUT", "AI_PROVIDER_UNAVAILABLE", "AI_PROVIDER_NETWORK", "AI_PROVIDER_INTERNAL"]);
               const settings = !dryRun && node.type === "ai.llm" ? await this.aiProviderSettings.get(workspaceId) : undefined;
@@ -103,7 +106,9 @@ export class ExecutionService {
               providerSelection = { providerId: settings.fallbackProvider, modelId: settings.fallbackModel, ...(settings.credentialReferenceId ? { credentialReferenceId: settings.credentialReferenceId } : {}) };
               usedFallback = true;
               await this.aiProviderUsage.record({ workspaceId, workflowId: workflow.id, executionId: execution.id, nodeId: node.id, providerId: failedProvider, modelId: failedModel, status: "failed", promptTokens: 0, completionTokens: 0, totalTokens: 0, estimatedCostMicros: 0, durationMs: 0, retryCount: 0, fallbackIndex: 0, errorCode: sourceCode });
+              const fallbackStartedAt = Date.now();
               result = await runtime.execute(runtimeInput());
+              recordProviderMetric(providerSelection.providerId, "succeeded", result.metadata.simulatedLatencyMs ?? Date.now() - fallbackStartedAt);
               runtimeEvents.emit({ type: "ProviderFallbackCompleted", executionId: execution.id, nodeId: node.id, sequence: planned.sequence, at: now(), data: { provider: providerSelection.providerId, model: providerSelection.modelId, fallbackIndex: 1 } });
             }
             const output = runtime.serialize(result);
